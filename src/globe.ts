@@ -797,6 +797,7 @@ export class Globe {
 
   // ---------- nearby satellites ----------
   private nearSet: { i: number; k: number }[] = [];
+  showSats = true;
   showNear = true;
   /** How many get a model rather than a dot. */ nearMost = CAP;
   /** NASA's own models of those that have one, fetched when they come close. Null while loading. */

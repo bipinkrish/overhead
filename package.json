@@ -1,7 +1,7 @@
 {
   "name": "overhead",
   "version": "1.0.0",
-  "description": "Every satellite around a photoreal Earth, inside a true-scale Solar System, stars and galaxies",
+  "description": "Zoom from the Earth to the edge of the universe in a live 3D map of space",
   "author": "Bipin",
   "license": "MIT",
   "private": true,

@@ -29,11 +29,11 @@ import {
   applyFilters,
   fetchOrbits,
   select,
+  setSatellites,
   setFollow,
   setPlace,
   setRange,
   setCountry,
-  setTrueScale,
   setWhole,
   scopeName,
   toDeep,
@@ -45,6 +45,7 @@ import {
   watching,
   watchTrip,
 } from './app.ts';
+import { keep } from './options.ts';
 import { isPast, lastDay } from './space.ts';
 import { kindOfPlanet, mild } from './exo.ts';
 import { tempOf } from './stars.ts';
@@ -440,8 +441,8 @@ function space(): void {
       pl = id === 'earth';
     return swap(
       `<button class="back" type="button" data-do="${up && up.id !== 'earth' ? 'body' : 'all'}" data-id="${up?.id ?? ''}" data-f="close">${icon('back')}${up && up.id !== 'earth' ? esc(up.name) : 'Solar System'}</button><h1 class="name">${esc((b ?? c)!.name)}</h1><p class="sub">${b ? esc(b.line) : `${esc(c!.note)}.`}</p>${f.ended ? `<p class="note"><b style="font-weight:500;color:var(--ink)">${c && isPast(c) ? 'Last known position' : 'No saved path for this date'}</b>${c && isPast(c) ? `, ${day3(f.ended)}` : `. Shown where it was on ${day3(f.ended)}`}.</p>` : ''}
-    <div class="now" id="dnow">${deepNow(id)}</div>${pl ? `<div class="acts" style="margin-top:4px"><button class="btn main" type="button" data-do="near" data-f="near">${icon('globe')}See the satellites</button></div>` : ''}<div class="scroll"><dl>${c ? `<dt>Agency</dt><dd>${esc(c.agency)}</dd><dt>Launched</dt><dd>${dateText(c.launch)}</dd><dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd><dt>Path data</dt><dd>NASA/JPL Horizons, ${dateText(c.generated)}</dd>` : `<dt>Diameter</dt><dd>${num(b!.km * 2)} km</dd>${b!.day ? `<dt>Day</dt><dd>${esc(b!.day)}</dd>` : ''}${b!.year ? `<dt>Year</dt><dd>${esc(b!.year)}</dd>` : ''}${b!.period ? `<dt>Orbits ${esc(up!.name)} in</dt><dd>${num(Math.abs(b!.period), Math.abs(b!.period) < 10 ? 2 : 1)} days${b!.period < 0 ? ', backwards' : ''}</dd>` : ''}${b!.tilt ? `<dt>Tilt</dt><dd>${esc(b!.tilt)}</dd>` : ''}${id !== 'sun' && !pl ? `<dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd>` : ''}`}</dl>
-    ${HOSTS.has(id) ? `<h2>What people have sent</h2>${bodyRow(`sites:${id}`, sitesName(id), num(sent(id)))}` : ''}${kids.length ? `<h2>${kids.length > 1 ? 'Moons' : 'Moon'}</h2>${kids.map((k) => bodyRow(k.id, k.name, `${num(k.km * 2)} km wide`)).join('')}` : ''}<p class="quiet" style="margin:14px 0 26px">${c ? (CRAFT_MODEL[id] ? 'Model by NASA, drawn far larger than life. ' : 'Representative model: a typical deep-space probe, not this exact one. Drawn far larger than life. ') : ''}${b && MAP_NOTE[id] ? `About ${MAP_NOTE[id]}% of ${esc(b.name)} has never been photographed; that part is plain. ` : ''}${b && !b.tex && b.kind === 'moon' ? 'No good map exists, so the surface is plain. ' : ''}${b && b.km < 220 && b.kind === 'moon' ? 'Drawn larger than life so you can find it. ' : ''}${(id === 'ceres' || id === 'vesta') && !state.trueScale ? 'The rocks around it stand at real asteroid positions, but their shapes are invented and they are drawn far too big and close.' : ''}</p></div>`,
+    <div class="now" id="dnow">${deepNow(id)}</div>${pl ? `<div class="acts" style="margin-top:4px"><button class="btn main" type="button" data-do="sats" data-f="near">${icon('globe')}See the satellites</button></div>` : ''}<div class="scroll"><dl>${c ? `<dt>Agency</dt><dd>${esc(c.agency)}</dd><dt>Launched</dt><dd>${dateText(c.launch)}</dd><dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd><dt>Path data</dt><dd>NASA/JPL Horizons, ${dateText(c.generated)}</dd>` : `<dt>Diameter</dt><dd>${num(b!.km * 2)} km</dd>${b!.day ? `<dt>Day</dt><dd>${esc(b!.day)}</dd>` : ''}${b!.year ? `<dt>Year</dt><dd>${esc(b!.year)}</dd>` : ''}${b!.period ? `<dt>Orbits ${esc(up!.name)} in</dt><dd>${num(Math.abs(b!.period), Math.abs(b!.period) < 10 ? 2 : 1)} days${b!.period < 0 ? ', backwards' : ''}</dd>` : ''}${b!.tilt ? `<dt>Tilt</dt><dd>${esc(b!.tilt)}</dd>` : ''}${id !== 'sun' && !pl ? `<dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd>` : ''}`}</dl>
+    ${HOSTS.has(id) ? `<h2>What people have sent</h2>${bodyRow(`sites:${id}`, sitesName(id), num(sent(id)))}` : ''}${kids.length ? `<h2>${kids.length > 1 ? 'Moons' : 'Moon'}</h2>${kids.map((k) => bodyRow(k.id, k.name, `${num(k.km * 2)} km wide`)).join('')}` : ''}<p class="quiet" style="margin:14px 0 26px">${c ? (CRAFT_MODEL[id] ? 'Model by NASA, drawn far larger than life. ' : 'Representative model: a typical deep-space probe, not this exact one. Drawn far larger than life. ') : ''}${b && MAP_NOTE[id] ? `About ${MAP_NOTE[id]}% of ${esc(b.name)} has never been photographed; that part is plain. ` : ''}${b && !b.tex && b.kind === 'moon' ? 'No good map exists, so the surface is plain. ' : ''}</p></div>`,
       'body' + id,
     );
   }
@@ -942,8 +943,8 @@ const wide2 = (km: number) =>
       : `${num(km / 1e6, 1)} million km`;
 function sight(i: number): void {
   const s = app.won.list[i],
-    far = s.z !== undefined,
     kin = app.won.list.filter((x) => x.part === s.id || x.id === s.part),
+    far = s.z !== undefined,
     big = s.k === 'w' || s.k === 'v',
     back = s.ly < 2.5e5 ? backStars('sights', 'Nebulae and more') : backStars('galaxies', 'Galaxies'),
     row = (a: string, b: string) => `<dt>${a}</dt><dd>${b}</dd>`;
@@ -1204,9 +1205,11 @@ export function initPanel(): void {
         return setWhole();
       case 'live':
         return goLive();
-      case 'true':
-        return setTrueScale(!state.trueScale);
       case 'near':
+        return void toEarth();
+      case 'sats':
+        setSatellites(true);
+        keep('satellites', true);
         return void toEarth();
       case 'stars':
         return void toStars();

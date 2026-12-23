@@ -18,7 +18,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { D2R, R2D, geodetic } from './astro.ts';
 import { Globe, dirOf, type Mode, type Pose } from './globe.ts';
 import { environment } from './models.ts';
-import { E, clamp, ease, lightYears, mixLog, nearTau, smooth } from './scales.ts';
+import { E, clamp, ease, lightYears, smooth } from './scales.ts';
 import { Space, type Label } from './space.ts';
 import type { StarField } from './sky.ts';
 import { SHELLS, Stars, tempOf } from './stars.ts';
@@ -101,8 +101,6 @@ export class Cosmos {
   lock = false;
   /** Keep the chosen satellite in the middle until someone takes hold of the globe. */
   track = false;
-  trueOn = true;
-  private trueK = 1;
   constellations = true; // near the Earth; further out the Solar System switch decides
   private D = new V(0, 0, 1);
   private l = Math.log(9 * E);
@@ -110,7 +108,6 @@ export class Cosmos {
   private vy = 0;
   private vp = 0;
   private fly: Fly | null = null;
-  private tau = 1;
   private slide = 0;
   private qPrev = new THREE.Quaternion();
   private hasPrev = false;
@@ -228,19 +225,13 @@ export class Cosmos {
   get out(): number {
     return this.slide;
   }
-  get scaleTau(): number {
-    return this.tau;
-  }
-  private get wide(): number {
-    return this.width > this.height ? 68 : 94;
-  }
   /** Where the stars' ruler begins and where it takes over, as log distances. */
   private ends(sys = this.sysI): [number, number] {
     if (sys) {
       const x = Math.log(this.reach(sys));
       return [x + 1.54, x + 3.47];
     }
-    return [Math.log(mixLog(130, 9e5, this.trueK)), Math.log(mixLog(900, 6.2e6, this.trueK))];
+    return [Math.log(9e5), Math.log(6.2e6)];
   }
   /** Light-years for a log distance. A smooth join: slow inside a system, about four times faster through the empty gap, then slow again. */
   ly(l: number, sys = this.sysI): number {
@@ -262,8 +253,8 @@ export class Cosmos {
           ? Math.log(ly / 1000)
           : this.ends(sys)[1] + Math.log(Math.max(ly, 2.2) / 2.2);
   }
-  overviewDist(k = +this.trueOn): number {
-    return mixLog(this.wide, (this.wide / 68) * 2.1e5, k);
+  overviewDist(): number {
+    return this.width > this.height ? 2.1e5 : 2.903e5;
   }
   /** The size of a star's system, in scene units. */
   private reach(i: number): number {
@@ -281,22 +272,7 @@ export class Cosmos {
       const x = Math.log(this.reach(this.sysI));
       return smooth(x - 1.2, x + 0.3, l);
     }
-    return this.sysI >= GAL ? 0 : smooth(Math.log(mixLog(24, 2.2e4, this.trueK)), Math.log(mixLog(52, 1.1e5, this.trueK)), l);
-  }
-  private near(id: string, l: number): number {
-    return this.sysI || id === 'sun' || id === 'ceres' || id === 'vesta' || !id
-      ? 0
-      : this.space.bodies.has(id)
-        ? nearTau(Math.exp(l), this.space.bodies.get(id)!.R1)
-        : 1 - smooth(Math.log(3), Math.log(18), l);
-  }
-  /** The same for a planet's moons. Only the Earth, or being at a moon or spacecraft, puts them at their real distance. */
-  private nearMoons(id: string, l: number): number {
-    return this.sysI
-      ? 0
-      : id === 'earth' || (this.space.bodies.get(id)?.def.kind !== 'planet' && id !== 'pluto')
-        ? this.near(id, l)
-        : 0;
+    return this.sysI >= GAL ? 0 : smooth(Math.log(2.2e4), Math.log(1.1e5), l);
   }
   private minDist(id: string): number {
     return this.sysI >= SPOT
@@ -607,8 +583,7 @@ export class Cosmos {
     this.vy = this.vp = 0;
     let apex = 0;
     if (!same) {
-      const L = this.sysI ? this.absOf(from).distanceTo(this.absOf(to)) : this.space.gap(from, to, +this.trueOn);
-      apex = Math.log(Math.max(L * 0.85, !this.sysI && !this.space.kin(from, to) && !this.trueOn ? 27 : 0, 1e-3));
+      apex = Math.log(Math.max(this.absOf(from).distanceTo(this.absOf(to)) * 0.85, 1e-3));
     }
     this.focus = to;
     if (this.reduced) {
@@ -658,7 +633,7 @@ export class Cosmos {
     if (!c && !sp.bodies.has(id)) return this.overview();
     if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
     if (id === 'earth') return this.toEarth(60);
-    const R = sp.sizeAt(id, this.trueOn),
+    const R = sp.size(id),
       s = sp.abs(id).multiplyScalar(-1);
     if (id === 'moon') s.copy(sp.abs('moon')).negate();
     s.normalize();
@@ -708,7 +683,7 @@ export class Cosmos {
   }
   /** Work out where everything is at a moment, so a journey that starts while the clock is jumping aims at where things will be. */
   foresee(ms: number): void {
-    if (!this.sysI) this.space.solve(ms, this.tau, 1);
+    if (!this.sysI) this.space.solve(ms);
   }
   /** The Earth in the middle, seen from a chosen side and distance (scene units). */
   toView(dir: V3, d: number, ms = 0): void {
@@ -735,7 +710,7 @@ export class Cosmos {
       y = clamp(D1.y, -0.92, 0.92),
       q = Math.sqrt(1 - y * y) / h;
     D1.set(D1.x * q, y, D1.z * q);
-    const l1 = Math.log(this.space.sizeAt(id, this.trueOn) * (this.width < this.height ? 5.2 : 4.1)),
+    const l1 = Math.log(this.space.size(id) * (this.width < this.height ? 5.2 : 4.1)),
       l2 = span ? Math.max(l1, Math.log(span * (this.width < this.height ? 5.8 : 4.6))) : l1;
     this.start(id, D1, l2, clamp(1500 + Math.abs(l2 - this.l) * 330 + (id === this.focus ? 0 : 1500), 1800, 5200));
   }
@@ -790,18 +765,6 @@ export class Cosmos {
       ms || clamp(1500 + Math.abs(l1 - this.l) * 560, 1800, 5000),
     );
   }
-  /** Swap the squeezed ruler for the real one, or back. Sizes near you do not change; the emptiness between things does. */
-  setTrue(v: boolean, now = false): void {
-    this.trueOn = v;
-    if (now) {
-      this.trueK = +v;
-      return;
-    }
-    if (this.slideAt(this.fly ? this.fly.l1 : this.l) > 0.4) {
-      this.lTo = Math.log(this.overviewDist());
-      this.start(this.focus, null, this.lTo, 2600);
-    }
-  }
   setMode(m: Mode, ms = 1200): void {
     const g = this.globe;
     if (m === g.mode) return;
@@ -851,11 +814,11 @@ export class Cosmos {
     this.fly = null;
     const far = this.stars.ready
         ? this.lOf(this.won.ready ? 2.4e11 : this.gal.ready ? 1.3e9 : 1500)
-        : Math.log(mixLog(150, 1.2e6, this.trueK)),
+        : Math.log(1.2e6),
       miss = this.pivotLy.distanceTo(this.home());
     if (f > 1 && !this.stars.ready) void this.stars.load().catch(() => {});
     if (f > 1 && this.dly > 2 && !this.gal.ready) void this.gal.load().catch(() => {});
-    // At true scale most of the way out is empty: between the Moon and the planets, and between the planets and the stars, each turn of the wheel goes further.
+    // Most of the way out is empty: between the Moon and the planets, and between the planets and the stars, each turn of the wheel goes further.
     const r = this.lTo - Math.log(E),
       ly = this.ly(this.lTo),
       empty =
@@ -864,7 +827,7 @@ export class Cosmos {
             0.6 * smooth(2.5e5, 6e5, ly) * (1 - smooth(2e10, 6e10, ly))
           : this.sysI
             ? 0
-            : this.trueK * (smooth(5, 6.5, r) * (1 - smooth(9.5, 11, r)) + smooth(15.2, 16.5, r) * (1 - smooth(19, 20.5, r)));
+            : smooth(5, 6.5, r) * (1 - smooth(9.5, 11, r)) + smooth(15.2, 16.5, r) * (1 - smooth(19, 20.5, r));
     this.lTo = clamp(
       this.lTo + Math.log(f) * (1 + empty),
       Math.max(Math.log(this.minDist(this.focus)), miss > 0.01 ? this.lOf(miss * 1.6) : -99),
@@ -1068,7 +1031,6 @@ export class Cosmos {
       alien = this.sysI > 0,
       sys = alien && this.sysI < GAL;
     let shift = 1;
-    this.trueK = this.reduced ? +this.trueOn : clamp(this.trueK + (this.trueOn ? dt : -dt) / 2.4, 0, 1);
     let fl = this.fly;
     // distance
     if (this.hop) {
@@ -1085,15 +1047,10 @@ export class Cosmos {
         this.l += Math.sin(Math.PI * k) * Math.min(0.3, fl.D0.angleTo(fl.D1) * 0.12) * (Math.abs(fl.l1 - fl.l0) < 1 ? 1 : 0);
       this.lTo = this.l;
     } else this.l += (this.lTo - this.l) * (1 - Math.exp(-dt * 9));
-    // scale, then everyone's position
+    // everyone's position
     const from = fl && shift < 1 ? fl.from : this.focus;
-    this.tau = Math.max(ease(this.trueK), this.near(from, this.l) * (1 - shift) + this.near(this.focus, this.l) * shift);
-    const t2 = Math.max(
-      ease(this.trueK),
-      this.nearMoons(from, this.l) * (1 - shift) + this.nearMoons(this.focus, this.l) * shift,
-    );
     if (sys) this.exo.solve(ms);
-    else if (!alien) sp.solve(ms, this.tau, t2);
+    else if (!alien) sp.solve(ms);
     const qe = g.root.quaternion;
     // direction
     if (this.hasPrev && this.lock && !this.visits.sel && !alien && this.focus === 'earth' && g.mode === 'orbit' && !fl?.ground) {
@@ -1232,7 +1189,7 @@ export class Cosmos {
       });
     } else if (!alien)
       for (const b of sp.bodies.values())
-        if (b.group.visible) near = Math.min(near, cam.position.distanceTo(b.pos) - b.R * 1.001);
+        near = Math.min(near, cam.position.distanceTo(b.pos) - b.R * 1.001);
     cam.near =
       g.mode === 'sky'
         ? 0.0004 * E
@@ -1272,7 +1229,7 @@ export class Cosmos {
       pxk = this.height / (2 * Math.tan((cam.fov * D2R) / 2));
     this.exo.update(cam.position, pxk, now, sys && this.slide < 0.5 ? this.ball(this.focus) : -1, sys ? fade : 0, this.px);
     if (this.solar.visible) {
-      sp.update(cam, this.height, dt, now, close, !!fl, this.sky, this.trueK > 0.5);
+      sp.update(cam, this.height, dt, now, close, this.sky);
       this.visits.update(ms, dt, this.px, cam.position, this.slide > 0.6 ? '' : shift < 0.5 ? from : this.focus, dist);
     }
     st.update(dt, this.dly, 1.5, here, sp.showCon);

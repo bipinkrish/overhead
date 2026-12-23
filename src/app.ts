@@ -482,11 +482,14 @@ export let current: ReturnType<typeof groups> = { a: [], b: [], next: [] };
 function members(): void {
   if (!app.sats.length) return;
   const e = app.globe.emphTo,
-    place = state.scope === 'place';
+    place = state.scope === 'place',
+    on = app.globe.showSats;
   current = groups();
-  for (let i = 0; i < e.length; i++) e[i] = allPass(app.mask[i]) && !app.dead[i] ? (state.scope === 'earth' ? 1.2 : 1) : 0;
-  for (const r of current.a) e[r.s.i] = place ? 2.35 : 3;
-  for (const r of current.b) e[r.s.i] = place ? 3.4 : 2;
+  for (let i = 0; i < e.length; i++) e[i] = on && allPass(app.mask[i]) && !app.dead[i] ? (state.scope === 'earth' ? 1.2 : 1) : 0;
+  if (on) {
+    for (const r of current.a) e[r.s.i] = place ? 2.35 : 3;
+    for (const r of current.b) e[r.s.i] = place ? 3.4 : 2;
+  }
   if (state.selected >= 0) e[state.selected] = app.globe.mode === 'follow' ? 0.02 : 2.2;
 }
 export function applyFilters(): void {
@@ -1133,11 +1136,10 @@ export function setToday(v: boolean): void {
     emit('view');
   });
 }
-export function setTrueScale(v: boolean): void {
-  state.trueScale = v;
-  app.cosmos.setTrue(v);
-  emit('selection');
-  saveSoon();
+/** Turn the satellites off for a clear view of the Earth. One you have chosen is still drawn. */
+export function setSatellites(v: boolean): void {
+  app.globe.showSats = v;
+  members();
 }
 
 // ---------- address ----------
@@ -1174,7 +1176,6 @@ export async function start(): Promise<void> {
   state.view = 'earth';
   const c = (app.cosmos = new Cosmos(document.getElementById('gl') as HTMLCanvasElement, phone)),
     g = (app.globe = c.globe);
-  c.setTrue(state.trueScale, true);
   app.space = c.space;
   app.stars = c.stars;
   app.gal = c.gal;

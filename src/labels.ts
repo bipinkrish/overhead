@@ -64,7 +64,7 @@ export function labels(now: number): void {
     }
     const p = [0, 0, 0];
     [...current.b, ...current.a.filter((r) => r.s.bright).slice(0, 8)].slice(0, 12).forEach((r, i) => {
-      if (!g.at(r.s.i, state.time, p)) return;
+      if (g.emphTo[r.s.i] < 0.5 || !g.at(r.s.i, state.time, p)) return;
       const s = g.project(world(p));
       if (s) out.push({ text: r.s.name, x: s.x, y: s.y, cls: 'sat', rank: 200 - i, dy: 13 });
     });

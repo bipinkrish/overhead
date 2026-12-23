@@ -1,35 +1,18 @@
-/**
- * One world, two rulers. `tau` slides between them:
- *   0  squeezed: distances from the Sun shrink logarithmically so the whole system fits on a screen
- *   1  true: every distance and size in proportion
- * Beside any planet, moon or spacecraft the world is true. Pulling back slides tau to 0 along with the zoom.
- * Moons have a tau of their own: seen from a giant planet they stay squeezed, or they would nearly always be out of the picture.
- */
+/** One ruler for the whole Solar System: every size and every distance is in proportion. */
+import type { Vector3 } from 'three';
 import { AU } from './ephem.ts';
 export const E = 0.13; // scene units in one Earth radius
 export const RKM = 6371;
-export const U = E / RKM; // scene units per km at true scale
-export const AUU = AU * U;
-export const K = 10 / Math.log(1 + 1 / 0.3); // puts the Earth 10 units from the Sun, Neptune 31, Voyager 1 43
-export const squeeze = (au: number) => K * Math.log(1 + au / 0.3);
-export const mixLog = (a: number, b: number, t: number) => Math.exp(Math.log(a) * (1 - t) + Math.log(b) * t);
-/** Scene distance from the Sun for a real distance in AU. */
-export const helioLen = (au: number, tau: number) => mixLog(squeeze(Math.max(au, 1e-9)), Math.max(au, 1e-9) * AUU, tau);
-/** Scene distance from a planet (display radius R, real radius km) for something `d` km from its centre. */
-export const localLen = (R: number, km: number, d: number, tau: number, ringed = false) =>
-  mixLog(R * ((ringed ? 2.05 : 1.4) + 1.15 * Math.log(1 + d / (4 * km))), Math.max(d, 1) * U, tau);
+export const U = E / RKM; // scene units per km
+export const AUU = AU * U; // and per AU
+/** A real position, z towards the north, as a scene one, y up. `k` is U for kilometres and AUU for AU. */
+export const toScene = (p: ArrayLike<number>, k: number, o: Vector3) => o.set(p[0] * k, p[2] * k, -p[1] * k);
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
 export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-/** How true the scale is when looking at a world of radius R from `dist` units. For the Earth: fully within 34 of its radii, squeezed beyond 170. */
-export const nearTau = (dist: number, R = E) => {
-  const hi = Math.min(170 * R, 24),
-    lo = Math.min(34 * R, 13);
-  return 1 - smooth(Math.log(lo), Math.log(hi), Math.log(dist));
-};
 /**
  * Light-years for a log camera distance `l`. Inside a system, up to `a`, distances creep; between `a` and `b` they race through the empty
  * four light-years; past `b` they keep step with the zoom again. The joins are smooth, so nothing jolts.

@@ -54,4 +54,4 @@ Within `/api/v1/`, files and columns may be added but never renamed or removed. 
 - **Galaxies:** most are placed by their speed away from us, so clusters are smeared along our line of sight.
 - **Nebulae** match their photograph from the Earth's side. Their depth is made up.
 - **The black hole's** glow is a model, and its spin is ignored.
-- **The Earth** first shows cloud-free imagery with a real cloud picture that is not today's. "Most recent satellite picture" in Options shows yesterday's.
+- **The Earth** first shows cloud-free imagery with a real cloud picture that is not today's. "Latest Earth photo" in Options shows yesterday's.

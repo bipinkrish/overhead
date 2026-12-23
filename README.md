@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" width="88" alt=""></p>
 <h1 align="center">Overhead</h1>
-<p align="center">Every satellite above you, right now. Then zoom out, all the way to the edge of the universe.</p>
+<p align="center">Zoom from the Earth to the edge of the universe.</p>
 
 ![The Earth with every active satellite around it](docs/screenshots/earth.webp)
 
@@ -15,7 +15,7 @@
   <img src="docs/screenshots/moon-missions.webp" width="49%" alt="Landing places on the Moon">
 </p>
 
-Overhead is a live 3D map of space in the browser. It opens on the Earth with every active satellite around it, and one continuous zoom leads out through the Solar System and the stars to other galaxies, all at true scale.
+Overhead is a live 3D map of space in the browser. It opens on the Earth, and one continuous zoom leads out through the Solar System and the stars to other galaxies, all at true scale.
 
 ## Features
 

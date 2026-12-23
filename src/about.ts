@@ -130,17 +130,16 @@ export function openAbout(): void {
   <p>Positions are estimates from public data. Do not use them for collision avoidance or anything safety related.</p>
   <h2>What you’re seeing</h2>
   <p>Positions come from the SGP4 model, turned with the Earth using sidereal time. Purpose follows CelesTrak’s own groups;
-    where a satellite is in none of them it says “Not listed”. Spacecraft are drawn far larger than life.</p>
+    where a satellite is in none of them it says “Not listed”.</p>
   <h2>Is it to scale?</h2>
-  <p>Yes, with “True scale” on, as it is when the page opens: every size and every distance is in true proportion, so far-off
-    planets shrink to dots with a name beside them. Turn it off in Options, at the top right, and distances are squeezed until
-    the whole system fits on a screen; the Sun and the giants’ moons are then drawn out of proportion. Other stars’ systems
-    are always to scale. The numbers are real either way.</p>
+  <p>Yes. In the Solar System and around other stars every size and every distance is in true proportion, so far-off planets
+    shrink to dots with a name beside them. Satellites and spacecraft are the exception: their models are drawn far larger
+    than life, or you could not see them.</p>
   <h2>Is it live?</h2>
   <p>Every position is worked out for the exact moment on the clock, and the page opens on the present second at normal speed.
     Real motion is slow: use + beside the clock to speed it up, and “Back to live” to return. A chosen country or place is
     always live. The Earth you see first is cloud-free NASA imagery with a real cloud picture over it, but not today’s
-    weather. Turn on “Most recent satellite picture” in Options for NASA’s newest full
+    weather. Turn on “Latest Earth photo” in Options for NASA’s newest full
     day${app.globe.today ? `, ${new Date(app.globe.today + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''},
     clouds included. Each strip was taken around midday there. Near a pole in winter there is no daylight to take a picture
     in, so the usual one shows.</p>
@@ -151,8 +150,7 @@ export function openAbout(): void {
     Milky Way behind them is NASA’s all-sky map, until you leave it.</p>
   <p>Every asteroid dot is a real one, but not all of them: about 40,000 of some 1.5 million known. The 2,855 brightest move
     on their own JPL orbits. The other 38,000 start from real positions on 23 October 2026 and are carried forward on circular
-    paths. The dots are far larger than the asteroids. The rocks beside Ceres and Vesta stand at real asteroid positions, but
-    their shapes are invented and they are drawn much too big.</p>
+    paths. The dots are far larger than the asteroids.</p>
   <p>Moons keep the orbits Horizons gave, carried forward at a steady pace, so allow a few degrees. Our own Moon is far closer
     than that.</p>
   <h2>And the asteroids that pass us, and the missions?</h2>

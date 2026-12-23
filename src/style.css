@@ -253,13 +253,15 @@ svg.i {
     opacity 200ms,
     visibility 200ms;
 }
+#n-hud {
+  transition:
+    color var(--t),
+    transform 320ms cubic-bezier(0.3, 0.7, 0.2, 1) !important;
+}
 body[data-hud='off'] :is(#panel, #time, #scale, #scrim, #tip, #tools, #nav > :not(#n-hud)) {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
-}
-body[data-hud='off'] #n-hud .t {
-  visibility: hidden;
 }
 body[data-hud='off'] #brand {
   text-shadow:
@@ -272,11 +274,9 @@ body[data-hud='off'] #brand svg {
 body[data-hud='off'] #n-hud {
   color: var(--ink);
   filter: drop-shadow(0 0 3px #04070f) drop-shadow(0 0 1px #04070f);
-  opacity: 0.75;
 }
-body[data-hud='off'] #n-hud:hover,
-body[data-hud='off'] #n-hud:focus-visible {
-  opacity: 1;
+body[data-hud='off'] #n-hud:not(.in, :focus-visible) {
+  transform: translateX(calc(100% + var(--pad) + 8px));
 }
 
 /* panel */
@@ -1296,6 +1296,11 @@ dialog kbd {
   color: var(--ink);
 }
 #opts .cols > :first-child {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+#opts .cols > :first-child h3 {
   grid-column: 1/-1;
 }
 #opts .cols {

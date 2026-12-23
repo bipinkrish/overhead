@@ -43,7 +43,6 @@ export const state = {
   playing: true,
   rate: 1,
   time: Date.now(),
-  trueScale: true,
 };
 
 /** One bit per facet. A satellite shows when every facet passes; a facet's own counts ignore that facet. */
@@ -91,10 +90,8 @@ export const starLink = { write: (_body: string) => '', far: (_body: string) => 
 export function encode(norad: number | null): string {
   const f = state.filters,
     t: string[] = [];
-  if (state.view === 'deep') {
-    t.push('space' + (state.body ? 'X' + state.body.replace(/[^a-z0-9]/gi, '') : ''));
-    if (!state.trueScale) t.push('q');
-  } else if (state.view === 'stars') t.push('stars' + (state.body ? 'X' + starLink.write(state.body) : ''));
+  if (state.view === 'deep') t.push('space' + (state.body ? 'X' + state.body.replace(/[^a-z0-9]/gi, '') : ''));
+  else if (state.view === 'stars') t.push('stars' + (state.body ? 'X' + starLink.write(state.body) : ''));
   else if (state.view === 'galaxies') t.push('galaxies' + (state.body ? 'X' + starLink.far(state.body) : ''));
   else {
     if (state.scope === 'country' && state.country) t.push('c' + state.country);
@@ -191,9 +188,6 @@ export function decode(hash: string): { norad: number | null; body: string } {
         break;
       case 'f':
         state.follow = true;
-        break;
-      case 'q':
-        state.trueScale = false;
         break;
       case 't': {
         const t = parseInt(v, 36) * 60000;

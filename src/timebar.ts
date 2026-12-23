@@ -22,7 +22,7 @@ import { LY_KM } from './stars.ts';
 import { CONFIG } from './config.ts';
 import { sunElevation } from './astro.ts';
 import { state } from './state.ts';
-import { E, K, U, mixLog } from './scales.ts';
+import { U } from './scales.ts';
 let bandKey = '';
 /** Three days either way near the Earth. In the Solar System a year, then more as you travel further from today. */
 const reach = () => {
@@ -291,18 +291,14 @@ export function initScale(): void {
   });
   on('time', rule);
 }
-/** How far the camera is from the Earth, in real kilometres. Out in the squeezed system this undoes the squeeze. */
+/** How far the camera is from the Earth, in real kilometres. */
 function viewKm(): number {
   if (app.cosmos.sysI) return Math.max(app.cosmos.lightYears, app.stars.ready ? app.stars.pivot.value.length() : 0) * LY_KM;
   if (app.cosmos.lightYears > 0.02) return app.cosmos.lightYears * LY_KM;
   const c = app.cosmos;
-  if (c.focus === 'earth' && c.out < 0.02) {
-    const t = c.scaleTau,
-      far = 0.3 * (Math.exp(Math.min(c.dist, 40) / K) - 1) * 1.496e8;
-    return Math.max(0.03, c.distR - 1) * 6371 * (t > 0.98 ? 1 : 0) || mixLog(far, (c.dist - E) / U, t);
-  }
+  if (c.focus === 'earth' && c.out < 0.02) return Math.max(0.03, c.distR - 1) * 6371;
   if (c.out < 0.5) return Math.max(3e5, app.space.facts(c.focus, state.time)?.earth ?? 1e9);
-  return state.trueScale ? (c.dist * 0.4) / U : 0.3 * (Math.exp((Math.min(c.dist, 64) * 0.7) / K) - 1) * 1.496e8;
+  return (c.dist * 0.4) / U;
 }
 let my = -1;
 function rule(): void {

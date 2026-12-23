@@ -47,7 +47,7 @@ export function share(site = process.env.SITE_URL ?? ''): Plugin {
         meta('property', 'og:image', `${url}share.jpg`),
         meta('property', 'og:image:width', '1200'),
         meta('property', 'og:image:height', '630'),
-        meta('property', 'og:image:alt', 'The Earth surrounded by every active satellite'),
+        meta('property', 'og:image:alt', 'The Earth from space, with the words: Overhead. Zoom from the Earth to the edge of the universe.'),
         meta('name', 'twitter:card', 'summary_large_image'),
       ];
     },

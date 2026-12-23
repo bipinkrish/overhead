@@ -14,6 +14,7 @@ import {
   toMilkyWay,
   starOf,
   toStars,
+  toast,
   emit,
   frame,
   goLive,
@@ -28,7 +29,7 @@ import {
   setFollow,
   setPlace,
   setToday,
-  setTrueScale,
+  setSatellites,
   setWhole,
   start,
   toDeep,
@@ -45,6 +46,7 @@ import { initPanel, tapGround, draw } from './panel.ts';
 import { initScale, initTime } from './timebar.ts';
 import { initSheet, layoutSheet } from './sheet.ts';
 import { labels, words } from './labels.ts';
+import { choices, keep } from './options.ts';
 import { over } from './app.ts';
 import { state } from './state.ts';
 import { GAL, HOLE, SPOT } from './galactic.ts';
@@ -98,32 +100,81 @@ function tools(): void {
     openAbout();
   };
 }
+/** With the controls away, the eye waits past the right-hand edge. `ready` once the pointer has left that side, or it would never get out. */
+const EDGE = 130;
+let ready = false,
+  told = false,
+  eyeT = 0;
+const eye = (on: boolean) => {
+  clearTimeout(eyeT);
+  $('n-hud').classList.toggle('in', on);
+};
+addEventListener('pointermove', (e: PointerEvent) => {
+  if (document.body.dataset.hud !== 'off' || e.pointerType === 'touch' || e.buttons) return;
+  const side = e.clientX > innerWidth - EDGE;
+  if (!side) ready = true;
+  eye(side && ready);
+});
+document.documentElement.addEventListener('pointerleave', () => {
+  ready = true;
+  eye(false);
+});
+/** Fingers cannot hover, so a touch anywhere brings it back for a moment. */
+addEventListener('pointerdown', (e: PointerEvent) => {
+  if (document.body.dataset.hud !== 'off' || e.pointerType !== 'touch') return;
+  eye(true);
+  eyeT = window.setTimeout(eye, 3000, false);
+});
 /** Clear away the controls. The name stays, and so do the labels on the scene, which have a switch of their own in Options. */
 function hud(show: boolean): void {
   const b = $('n-hud'),
     t = show ? 'Hide' : 'Show';
   closeOptions();
+  ready = false;
+  eye(false);
   document.body.dataset.hud = show ? 'on' : 'off';
   b.innerHTML = `${icon(show ? 'eyeoff' : 'eye')}<span class="t">${t}</span>`;
   b.setAttribute('aria-label', `${t} the controls`);
   b.title = `${t} the controls (H)`;
   tip.classList.remove('on');
   layoutSheet();
-  if (!show && document.activeElement !== b) (document.activeElement as HTMLElement | null)?.blur?.();
+  if (show) return;
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  if (told) return;
+  told = true;
+  toast(matchMedia('(hover: none)').matches ? 'Touch the picture to get the controls back.' : 'Move to the right-hand side to get the controls back.');
 }
 
 // ---------- view options ----------
-type Switch = [name: string, on: () => boolean, set: (v: boolean) => void];
+/** The id is what a choice is saved under, so it stays the same when the name changes. */
+type Switch = [id: string, name: string, on: () => boolean, set: (v: boolean) => void];
 /** Every switch, always all of them. One that belongs to another view keeps its setting until you get there. */
 const SWITCHES: [string, Switch[]][] = [
   [
-    'Everywhere',
+    'General',
     [
       [
+        'labels',
         'Text labels',
         () => words.on,
         (v) => {
           words.on = v;
+        },
+      ],
+      [
+        'constellations',
+        'Constellations',
+        () => (state.view === 'earth' ? app.cosmos.constellations : app.space.showCon),
+        (v) => {
+          app.space.showCon = app.cosmos.constellations = v;
+        },
+      ],
+      [
+        'orbits',
+        'Orbits',
+        () => app.space.showOrbits,
+        (v) => {
+          app.space.showOrbits = app.cosmos.exo.showOrbits = app.cosmos.hole.showOrbits = v;
         },
       ],
     ],
@@ -131,23 +182,10 @@ const SWITCHES: [string, Switch[]][] = [
   [
     'Earth and Solar System',
     [
-      ['Most recent satellite picture', () => app.globe.showToday, (v) => setToday(v)],
+      ['satellites', 'Satellites', () => app.globe.showSats, (v) => setSatellites(v)],
+      ['today', 'Latest Earth photo', () => app.globe.showToday, (v) => setToday(v)],
       [
-        'Constellations',
-        () => (state.view === 'earth' ? app.cosmos.constellations : app.space.showCon),
-        (v) => {
-          app.space.showCon = app.cosmos.constellations = v;
-        },
-      ],
-      ['True scale', () => state.trueScale, (v) => setTrueScale(v)],
-      [
-        'Orbits',
-        () => app.space.showOrbits,
-        (v) => {
-          app.space.showOrbits = app.cosmos.exo.showOrbits = app.cosmos.hole.showOrbits = v;
-        },
-      ],
-      [
+        'asteroids',
         'Asteroids',
         () => app.space.showBelt,
         (v) => {
@@ -155,13 +193,15 @@ const SWITCHES: [string, Switch[]][] = [
         },
       ],
       [
-        'Asteroids near the Earth',
+        'passing',
+        'Passing asteroids',
         () => app.visits.showPass,
         (v) => {
           app.visits.showPass = v;
         },
       ],
       [
+        'landings',
         'Landing sites',
         () => app.visits.showSites,
         (v) => {
@@ -174,13 +214,15 @@ const SWITCHES: [string, Switch[]][] = [
     'Stars and Milky Way',
     [
       [
-        'Only stars with planets',
+        'hosts',
+        'With planets only',
         () => app.stars.only,
         (v) => {
           app.stars.only = v;
         },
       ],
       [
+        'zone',
         'Habitable zone',
         () => app.cosmos.exo.showZone,
         (v) => {
@@ -188,6 +230,7 @@ const SWITCHES: [string, Switch[]][] = [
         },
       ],
       [
+        'nebulae',
         'Nebulae',
         () => app.won.showNeb,
         (v) => {
@@ -195,6 +238,7 @@ const SWITCHES: [string, Switch[]][] = [
         },
       ],
       [
+        'clusters',
         'Star clusters',
         () => app.won.showClusters,
         (v) => {
@@ -202,6 +246,7 @@ const SWITCHES: [string, Switch[]][] = [
         },
       ],
       [
+        'pulsars',
         'Pulsars',
         () => app.won.showPulsars,
         (v) => {
@@ -218,7 +263,7 @@ const swAt = (e: Element) => {
 function paint(): void {
   const o = $('opts');
   if (!o) return;
-  for (const b of o.querySelectorAll('.sw')) b.setAttribute('aria-checked', String(swAt(b)[1]()));
+  for (const b of o.querySelectorAll('.sw')) b.setAttribute('aria-checked', String(swAt(b)[2]()));
 }
 /** A small window that stays open, so each switch can be seen working. */
 function options(): void {
@@ -227,7 +272,7 @@ function options(): void {
   e.id = 'opts';
   e.setAttribute('role', 'dialog');
   e.setAttribute('aria-labelledby', 'opts-h');
-  e.innerHTML = `<header><h2 id="opts-h">Options</h2><button type="button" class="shut" aria-label="Close">${icon('x')}</button></header><div class="cols">${SWITCHES.map(([t, l], g) => `<div role="group" aria-label="${t}"><h3>${t}</h3>${l.map(([n], i) => `<button type="button" class="sw" role="switch" data-s="${g}.${i}" aria-checked="false"><i></i><span>${n}</span></button>`).join('')}</div>`).join('')}</div>`;
+  e.innerHTML = `<header><h2 id="opts-h">Options</h2><button type="button" class="shut" aria-label="Close">${icon('x')}</button></header><div class="cols">${SWITCHES.map(([t, l], g) => `<div role="group" aria-label="${t}"><h3>${t}</h3>${l.map(([, n], i) => `<button type="button" class="sw" role="switch" data-s="${g}.${i}" aria-checked="false"><i></i><span>${n}</span></button>`).join('')}</div>`).join('')}</div>`;
   document.body.append(e);
   $('t-opts').setAttribute('aria-expanded', 'true');
   paint();
@@ -236,11 +281,18 @@ function options(): void {
     const b = (q.target as HTMLElement).closest('button');
     if (!b) return;
     if (b.classList.contains('shut')) return closeOptions();
-    const s = swAt(b);
-    s[2](!s[1]());
+    const [id, , on, set] = swAt(b),
+      v = !on();
+    set(v);
+    keep(id, v);
     paint();
     draw();
   };
+}
+/** Put back what was chosen on an earlier visit. */
+function recall(): void {
+  const was = choices();
+  for (const [, l] of SWITCHES) for (const [id, , on, set] of l) if (id in was && was[id] !== on()) set(was[id]);
 }
 function closeOptions(): void {
   const o = $('opts');
@@ -495,6 +547,7 @@ $('brand').onclick = () => {
   setWhole(state.view === 'earth');
 };
 const boot = start();
+recall();
 app.cosmos.onTap = tap;
 app.cosmos.onHover = hover;
 layoutSheet();
@@ -540,7 +593,7 @@ if (import.meta.env.DEV || location.search.includes('debug')) {
     setCountry,
     setWhole,
     setFollow,
-    setTrueScale,
+    setSatellites,
     wholeSystem,
     lookUp,
     goLive,
