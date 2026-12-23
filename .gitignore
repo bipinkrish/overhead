@@ -1,0 +1,4 @@
+node_modules
+dist
+# Fetched data. The GitHub job fetches it and puts it on the site, so it never goes into the repository.
+/live

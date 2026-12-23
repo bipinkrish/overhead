@@ -1,0 +1,1567 @@
+/**
+ * One universe, one camera. The Earth with its satellites sits inside the Solar System, the Solar System among the stars, and zooming is a single unbroken movement between them.
+ *
+ * The camera hangs `exp(l)` units from a pivot, in the direction `D` (scene axes: ecliptic, y north). The pivot is whatever is in focus.
+ * Far enough out it slides to the Sun, so the whole system is simply what you see when you keep zooming out, and zooming in brings you back.
+ *
+ * Further still the Solar System is a point and the ruler becomes light-years. The pivot is then a star, `sysI` (0 is the Sun), and zooming in arrives at that star.
+ * The four light-years of nothing in between pass quickly: see `ly`.
+ *
+ * Beyond the stars the pivot slides to the centre of the Milky Way. A galaxy, and the black hole at the centre of ours, are places like a star is: `sysI` counts on past the
+ * stars for them, each with a ruler of its own (a thousand light-years, and the hole's radius).
+ */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { D2R, R2D, geodetic } from './astro.ts';
+import { Globe, dirOf, type Mode, type Pose } from './globe.ts';
+import { environment } from './models.ts';
+import { E, clamp, ease, lightYears, mixLog, nearTau, smooth } from './scales.ts';
+import { Space, type Label } from './space.ts';
+import type { StarField } from './sky.ts';
+import { SHELLS, Stars, tempOf } from './stars.ts';
+import { Exo, reachOf } from './exo.ts';
+import { G90, GAL, GC, GC_DIR, GN, HOLE, SPOT } from './galactic.ts';
+import { Wonders } from './wonders.ts';
+import { Visits } from './visits.ts';
+import { Galaxies } from './galaxies.ts';
+import { AXIS, Hole, RS_LY, SSTARS } from './hole.ts';
+
+type V3 = THREE.Vector3;
+const V = THREE.Vector3;
+const FOV = 34,
+  LE = Math.log(E);
+/** Earth radii at which the satellite view gives way to the Solar System, going out and coming in. */
+export const LEAVE = 48,
+  RETURN = 42;
+interface Fly {
+  D0: V3;
+  D1: V3 | null;
+  ground: boolean;
+  l0: number;
+  l1: number;
+  from: string;
+  t0: number;
+  ms: number;
+  apex: number;
+  done?: () => void;
+}
+/** A journey between stars: out until both are in view, across, and in. */
+interface Hop {
+  a: number;
+  b: number;
+  pa: V3;
+  pb: V3;
+  focus: string;
+  D0: V3;
+  D1: V3 | null;
+  l0: number;
+  l1: number;
+  topA: number;
+  topB: number;
+  t0: number;
+  ms: number;
+  landed: boolean;
+  done?: () => void;
+}
+/** Light-years from the star at which its system gives way to the stars, going out and coming in. */
+export const OUT = 0.5,
+  IN = 0.25;
+
+export class Cosmos {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 2e9);
+  readonly globe: Globe;
+  readonly space: Space;
+  readonly stars: Stars;
+  readonly exo: Exo;
+  readonly gal: Galaxies;
+  readonly hole: Hole;
+  readonly won: Wonders;
+  readonly visits: Visits;
+  sky: StarField | null = null;
+  private solar = new THREE.Group();
+  /** The star everything hangs from. */
+  sysI = 0;
+  private hop: Hop | null = null;
+  private pivotLy = new V();
+  private dly = 0;
+  width = 1;
+  height = 1;
+  px = 1;
+  reduced = false;
+  offTo = { x: 0, y: 0 };
+  private off = { x: 0, y: 0 };
+  /** What the camera belongs to. Stays put while the pivot slides out to the Sun. */
+  focus = 'earth';
+  /** Turn with the ground. On when a country or a place is chosen, so it holds still under you. */
+  lock = false;
+  /** Keep the chosen satellite in the middle until someone takes hold of the globe. */
+  track = false;
+  trueOn = true;
+  private trueK = 1;
+  constellations = true; // near the Earth; further out the Solar System switch decides
+  private D = new V(0, 0, 1);
+  private l = Math.log(9 * E);
+  private lTo = this.l;
+  private vy = 0;
+  private vp = 0;
+  private fly: Fly | null = null;
+  private tau = 1;
+  private slide = 0;
+  private qPrev = new THREE.Quaternion();
+  private hasPrev = false;
+  private blend: { from: Pose; t0: number; ms: number } | null = null;
+  private last: Pose = { pos: new V(0, 0, 4), quat: new THREE.Quaternion(), fov: FOV };
+  /** Glowing volumes are soft, so they are drawn at a lower resolution and laid over the picture. */
+  private soft = new THREE.Scene();
+  private softRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  private softQuad: THREE.Mesh;
+  private phone = false;
+  private sunLy = 0;
+  private gcLy = 1e9;
+  private gup = new V(0, 1, 0);
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  private light = new THREE.PointLight(0xfff3e2, 4.4, 0, 0);
+  private hemi = new THREE.HemisphereLight(0x3a4f78, 0x6f9fe6, 0.8);
+  onTap = (_x: number, _y: number, _touch: boolean) => {};
+  onHover = (_x: number, _y: number) => {};
+  onHand = () => {};
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    phone: boolean,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.setClearColor(0x000000, 1);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4 });
+    this.composer = new EffectComposer(this.renderer, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.24, 0.62, 1.3);
+    // The brightest real light here is about 32. Capping what the glow sees keeps one bad pixel from whitening the whole picture.
+    const high = this.bloom.materialHighPassFilter;
+    high.fragmentShader = high.fragmentShader.replace('65504.0', '64.0');
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.scene.environment = environment(this.renderer);
+    this.scene.environmentIntensity = 1;
+    this.scene.add(this.light, this.hemi);
+    const tex = (u: string, s = false, mono = false) => this.texture(u, s, mono);
+    this.scene.add(this.solar);
+    this.globe = new Globe(this.solar, tex, !phone && this.renderer.capabilities.maxTextureSize >= 8192);
+    this.globe.root.scale.setScalar(E);
+    this.space = new Space(this.solar, this.globe.root, tex);
+    this.stars = new Stars(this.scene);
+    this.exo = new Exo(this.scene);
+    this.phone = phone;
+    this.visits = new Visits(this.solar, this.space);
+    this.gal = new Galaxies(this.scene, this.soft, (u) => this.texture(u), phone);
+    this.hole = new Hole(this.scene, this.soft, phone);
+    this.won = new Wonders(this.scene, this.soft, (u) => this.texture(u), phone);
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    this.softQuad = new THREE.Mesh(
+      tri,
+      new THREE.ShaderMaterial({
+        uniforms: { t: { value: this.softRT.texture } },
+        vertexShader: 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,.9999995,1.);}',
+        fragmentShader: 'uniform sampler2D t;varying vec2 u;void main(){gl_FragColor=vec4(texture2D(t,u).rgb,1.);}',
+        depthTest: false,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.softQuad.frustumCulled = false;
+    this.softQuad.renderOrder = -9.5;
+    this.scene.add(this.softQuad); // after the sky, which covers everything
+    this.controls();
+  }
+  texture(url: string, srgb = false, mono = false): Promise<THREE.Texture> {
+    return fetch(url).then(async (r) => {
+      if (!r.ok) throw new Error(url);
+      const im = await createImageBitmap(await r.blob(), {
+        imageOrientation: 'flipY',
+        colorSpaceConversion: 'none',
+        premultiplyAlpha: 'none',
+      });
+      const t = new THREE.Texture(im);
+      t.flipY = false;
+      t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      t.wrapS = THREE.RepeatWrapping;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      if (mono) t.format = THREE.RedFormat;
+      t.needsUpdate = true;
+      return t;
+    });
+  }
+  /** Eight thousand pixels of sky on a desk, four on a phone. */
+  async loadSkyFine(): Promise<void> {
+    if (this.sky) this.sky.sharpen(await this.texture(`./tex/milkyway-${this.globe.fine ? 8 : 4}k.webp`, false, true));
+  }
+  setStars(s: StarField): void {
+    this.sky = s;
+    s.group.rotation.set(-23.4392911 * D2R, 0, 0);
+    this.scene.add(s.group);
+  }
+
+  // ---------- where are we ----------
+  /** Camera distance from the Earth's centre in Earth radii, while the Earth is in focus. */
+  get distR(): number {
+    return Math.exp(this.l - LE);
+  }
+  get dist(): number {
+    return Math.exp(this.l);
+  }
+  get flying(): boolean {
+    return !!this.fly || !!this.hop;
+  }
+  /** Light-years between the camera and the star it hangs from. */
+  get lightYears(): number {
+    return this.dly;
+  }
+  /** 0 beside the thing in focus, 1 looking at the whole system. */
+  get out(): number {
+    return this.slide;
+  }
+  get scaleTau(): number {
+    return this.tau;
+  }
+  private get wide(): number {
+    return this.width > this.height ? 68 : 94;
+  }
+  /** Where the stars' ruler begins and where it takes over, as log distances. */
+  private ends(sys = this.sysI): [number, number] {
+    if (sys) {
+      const x = Math.log(this.reach(sys));
+      return [x + 1.54, x + 3.47];
+    }
+    return [Math.log(mixLog(130, 9e5, this.trueK)), Math.log(mixLog(900, 6.2e6, this.trueK))];
+  }
+  /** Light-years for a log distance. A smooth join: slow inside a system, about four times faster through the empty gap, then slow again. */
+  ly(l: number, sys = this.sysI): number {
+    return sys >= SPOT
+      ? Math.exp(l) * this.won.unit(sys - SPOT)
+      : sys >= HOLE
+        ? Math.exp(l) * RS_LY
+        : sys >= GAL
+          ? Math.exp(l) * 1000
+          : lightYears(l, ...this.ends(sys));
+  }
+  /** Log distance for so many light-years, 2.2 or more. */
+  private lOf(ly: number, sys = this.sysI): number {
+    return sys >= SPOT
+      ? Math.log(ly / this.won.unit(sys - SPOT))
+      : sys >= HOLE
+        ? Math.log(ly / RS_LY)
+        : sys >= GAL
+          ? Math.log(ly / 1000)
+          : this.ends(sys)[1] + Math.log(Math.max(ly, 2.2) / 2.2);
+  }
+  overviewDist(k = +this.trueOn): number {
+    return mixLog(this.wide, (this.wide / 68) * 2.1e5, k);
+  }
+  /** The size of a star's system, in scene units. */
+  private reach(i: number): number {
+    if (i !== this.reachI) {
+      this.reachI = i;
+      const st = this.stars;
+      this.reachV = st.ready ? reachOf(st.sysOf.get(i), st.sysOf.get(i)?.R ?? this.radius(i)) : 100;
+    }
+    return this.reachV;
+  }
+  private reachI = -1;
+  private reachV = 100;
+  private slideAt(l: number): number {
+    if (this.sysI && this.sysI < GAL) {
+      const x = Math.log(this.reach(this.sysI));
+      return smooth(x - 1.2, x + 0.3, l);
+    }
+    return this.sysI >= GAL ? 0 : smooth(Math.log(mixLog(24, 2.2e4, this.trueK)), Math.log(mixLog(52, 1.1e5, this.trueK)), l);
+  }
+  private near(id: string, l: number): number {
+    return this.sysI || id === 'sun' || id === 'ceres' || id === 'vesta' || !id
+      ? 0
+      : this.space.bodies.has(id)
+        ? nearTau(Math.exp(l), this.space.bodies.get(id)!.R1)
+        : 1 - smooth(Math.log(3), Math.log(18), l);
+  }
+  /** The same for a planet's moons. Only the Earth, or being at a moon or spacecraft, puts them at their real distance. */
+  private nearMoons(id: string, l: number): number {
+    return this.sysI
+      ? 0
+      : id === 'earth' || (this.space.bodies.get(id)?.def.kind !== 'planet' && id !== 'pluto')
+        ? this.near(id, l)
+        : 0;
+  }
+  private minDist(id: string): number {
+    return this.sysI >= SPOT
+      ? this.won.least(this.sysI - SPOT)
+      : this.sysI >= HOLE
+        ? 3.2
+        : this.sysI >= GAL
+          ? (this.gal.radius(this.sysI - GAL) / 1000) * 0.14
+          : this.sysI
+            ? this.exo.size(this.ball(id)) * 1.3
+            : id === 'earth'
+              ? 1.11 * E
+              : id
+                ? this.space.size(id) * (id === 'saturn' ? 1.5 : this.space.craft.some((c) => c.id === id) ? 1.6 : 1.3)
+                : 3;
+  }
+
+  /** Planet index for a focus such as 'x2'; -1 is the star itself. */
+  private ball(id: string): number {
+    return id[0] === 'x' ? +id.slice(1) : -1;
+  }
+  private absOf(id: string): V3 {
+    return this.sysI >= GAL ? new V() : this.sysI ? this.exo.abs(this.ball(id)) : this.space.abs(id);
+  }
+  private sizeOf(id: string): number {
+    return this.sysI >= SPOT
+      ? this.won.least(this.sysI - SPOT) * 0.6
+      : this.sysI >= HOLE
+        ? 2.6
+        : this.sysI >= GAL
+          ? (this.gal.radius(this.sysI - GAL) / 1000) * 0.25
+          : this.sysI
+            ? this.exo.size(this.ball(id))
+            : this.space.size(id);
+  }
+
+  /** Where a place is, in light-years from the Sun. Seen from far enough away our own stars give way to the middle of the Galaxy. */
+  private restAt(i: number, ly: number): V3 {
+    return i >= SPOT
+      ? this.won.at(i - SPOT)
+      : i >= HOLE
+        ? GC.clone()
+        : i >= GAL
+          ? this.gal.at(i - GAL)
+          : this.stars.at(i).lerp(GC, smooth(Math.log(5000), Math.log(6e4), Math.log(Math.max(ly, 1))));
+  }
+  /** Light-years from the camera to the Sun. */
+  get fromSun(): number {
+    return this.sunLy;
+  }
+
+  // ---------- going places ----------
+  /** Fit out a star with what is known about it. */
+  private furnish(i: number): void {
+    if (i >= SPOT) return this.won.furnish(i - SPOT);
+    if (i >= HOLE) return;
+    if (i >= GAL) return this.gal.furnish(i - GAL);
+    if (!i || !this.stars.ready) return;
+    const st = this.stars,
+      q = st.sysOf.get(i) ?? null,
+      T = q?.T ?? clamp(tempOf(st.ci[i]), 2300, 30000),
+      R = q?.R ?? this.radius(i);
+    this.exo.build(i, q, st.name(i), T, R, st.at(i).negate());
+  }
+  /** A star's size in Suns, worked out from its brightness and colour. */
+  radius(i: number): number {
+    const st = this.stars,
+      T = clamp(st.sysOf.get(i)?.T ?? tempOf(st.ci[i]), 2300, 30000),
+      x = Math.log10(T) - 4,
+      bc =
+        T > 3300
+          ? Math.max(-4, -8.499 * x ** 4 + 13.421 * x ** 3 - 8.131 * x ** 2 - 3.901 * x - 0.438)
+          : -2.2 - (3300 - T) * 0.0036;
+    return Math.sqrt(10 ** (0.4 * (4.74 - st.M[i] - bc))) / (T / 5772) ** 2;
+  }
+  private hopTo(b: number, focus: string, D1: V3 | null, l1: number, done?: () => void, ms = 0): void {
+    if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
+    this.track = false;
+    const pa = this.pivotLy.clone(),
+      pb = this.restAt(b, this.ly(l1, b)),
+      gap = pa.distanceTo(pb),
+      l0 = this.l,
+      peak = b === this.sysI && gap < 0.01 ? 0 : Math.max(2.4, gap * 0.62);
+    this.fly = null;
+    this.vy = this.vp = 0;
+    if (b) this.furnish(b);
+    if (this.reduced) {
+      this.sysI = b;
+      this.focus = focus;
+      this.pivotLy.copy(pb);
+      this.l = this.lTo = l1;
+      if (D1) this.D.copy(D1);
+      this.hop = null;
+      done?.();
+      return;
+    }
+    // Already far enough out: take up the new star's ruler at once, nothing of the old system is in sight.
+    const out = !peak || this.dly >= peak,
+      a = this.sysI;
+    if (out) this.hang(b);
+    const start = out ? this.l : l0,
+      topA = out ? start : this.lOf(peak, a),
+      topB = out ? start : this.lOf(peak, b);
+    if (out) this.focus = focus;
+    this.hop = {
+      a,
+      b,
+      pa,
+      pb,
+      focus,
+      D0: this.D.clone(),
+      D1,
+      l0: start,
+      l1,
+      topA,
+      topB,
+      t0: performance.now(),
+      ms: ms || clamp(1500 + (Math.min(12, Math.abs(topA - start)) + Math.min(12, Math.abs(topB - l1))) * 300, 1800, 6500),
+      landed: out,
+      done,
+    };
+  }
+  /** Hang from another star without moving: same light-years, its own ruler. */
+  private hang(i: number): void {
+    if (i === this.sysI) return;
+    if (i >= GAL || this.sysI >= GAL) {
+      const y = this.ly(this.l),
+        z = this.ly(this.lTo);
+      this.sysI = i;
+      this.l = this.lOf(y);
+      this.lTo = this.lOf(z);
+      return;
+    }
+    const d = this.ends(i)[1] - this.ends(this.sysI)[1];
+    this.l += d;
+    this.lTo += d;
+    this.sysI = i;
+  }
+  /** Out among the stars, centred on the Sun or on whichever star we came from. */
+  toStars(ly = 0, centre = 0): void {
+    const d = ly || (this.width > this.height ? 62 : 92),
+      yaw = Math.atan2(this.D.x, this.D.z),
+      p = 0.42;
+    this.hopTo(
+      centre,
+      centre ? 'x-1' : this.sysI ? 'earth' : this.focus,
+      new V(Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p)),
+      this.lOf(d, centre),
+    );
+  }
+  /** Arrive at a star, on the side from which our own Sun is in the picture behind it. */
+  toStar(i: number, planet = -1): void {
+    if (!i) return this.overview();
+    this.furnish(i);
+    const x = this.exo,
+      n = x.normal,
+      back = this.stars.at(i).normalize(),
+      side = back.clone().addScaledVector(n, -back.dot(n));
+    if (side.lengthSq() < 0.05) side.set(1, 0, 0).addScaledVector(n, -n.x);
+    side.normalize();
+    const tall = this.width < this.height;
+    if (planet >= 0 && i === this.sysI && this.dly < IN) {
+      x.solve(this.ms);
+      const p = x.abs(planet),
+        s = p.clone().negate().normalize(),
+        D1 = s.applyAxisAngle(n, 0.75).addScaledVector(n, 0.2).normalize(),
+        l1 = Math.log(x.size(planet) * (tall ? 6.2 : 5));
+      return this.start(`x${planet}`, D1, l1, clamp(1500 + Math.abs(l1 - this.l) * 330, 1600, 3800));
+    }
+    const D1 = side.multiplyScalar(Math.cos(0.3)).addScaledVector(n, Math.sin(0.3)).applyAxisAngle(n, 0.16).normalize(),
+      l1 = Math.log(x.balls.length ? Math.max(x.outer * (tall ? 4.0 : 2.75), x.R * 5) : x.R * (tall ? 7.5 : 6));
+    this.hopTo(i, 'x-1', D1, l1, planet >= 0 ? () => this.toStar(i, planet) : undefined);
+  }
+  /** The Milky Way from above the Sun's side of it. */
+  toMilkyWay(): void {
+    const sun = GC_DIR.clone().negate(),
+      D1 = sun.applyAxisAngle(GN, 0.5).multiplyScalar(Math.cos(0.72)).addScaledVector(GN, Math.sin(0.72)).normalize();
+    this.stars.figure = -1;
+    this.off3 = null;
+    this.hopTo(0, 'earth', D1, this.lOf(this.width > this.height ? 1.62e5 : 2.5e5, 0));
+  }
+  /** All of them, or with a smaller distance our own neighbourhood. */
+  toGalaxies(ly = 4.2e8): void {
+    const d = this.width > this.height ? ly : ly * 1.5,
+      h = this.D.clone().addScaledVector(GN, -this.D.dot(GN));
+    if (h.lengthSq() < 0.05) h.copy(G90);
+    h.normalize();
+    this.stars.figure = -1;
+    this.off3 = null;
+    this.hopTo(0, 'earth', h.multiplyScalar(Math.cos(0.42)).addScaledVector(GN, Math.sin(0.42)).normalize(), this.lOf(d, 0));
+  }
+  /** The Milky Way and Andromeda in one picture, with everything around them. */
+  toLocal(): void {
+    const g = this.gal,
+      a = g.at(Math.max(0, g.id('NGC 224'))),
+      m = a.clone().normalize(),
+      D1 = GN.clone().addScaledVector(m, -GN.dot(m)).normalize().applyAxisAngle(m, 0.95).normalize(),
+      mid = a.multiplyScalar(0.46);
+    this.stars.figure = -1;
+    this.off3 = null;
+    this.hopTo(0, 'earth', D1, this.lOf(this.width > this.height ? 5.6e6 : 9.5e6, 0));
+    if (this.hop) this.hop.pb = mid.clone();
+    this.off3 = mid;
+    if (this.reduced) this.pivotLy.copy(mid);
+  }
+  /** Arrive on the side we see from here, so a photographed galaxy looks like its photograph; one seen edge-on or full-face is tipped a little to show its shape. */
+  toGalaxy(i: number): void {
+    const g = this.gal,
+      { n } = g.axes(i),
+      e = g.at(i).normalize().negate(),
+      k = g.list[i].k,
+      flat = k !== 0 && k !== 8,
+      s = e.dot(n),
+      sg = s < 0 ? -1 : 1,
+      el = clamp(Math.asin(clamp(Math.abs(s), 0, 1)), 0.5, 1.08),
+      h = e.clone().addScaledVector(n, -s);
+    if (h.lengthSq() < 1e-4) h.copy(GN).addScaledVector(n, -GN.dot(n));
+    h.normalize();
+    const D1 = flat
+      ? h
+          .multiplyScalar(Math.cos(el))
+          .addScaledVector(n, sg * Math.sin(el))
+          .normalize()
+      : e;
+    this.gup.copy(flat ? n.multiplyScalar(sg) : GN);
+    this.stars.figure = -1;
+    this.off3 = null;
+    this.hopTo(GAL + i, 'x-1', D1, Math.log((g.radius(i) / 1000) * (flat ? 1 : 0.62) * (this.width > this.height ? 4.1 : 6.6)));
+  }
+  /** The hole itself, low over its glowing gas; or further back, the stars that circle it, from our side. */
+  toHole(stars = false): void {
+    const s = this.D.clone().addScaledVector(AXIS, -this.D.dot(AXIS));
+    if (s.lengthSq() < 0.05) s.copy(GN).addScaledVector(AXIS, -GN.dot(AXIS));
+    s.normalize();
+    const up = GN.dot(AXIS) < 0 ? -1 : 1,
+      D1 = stars
+        ? GC_DIR.clone().negate().applyAxisAngle(GN, 0.35).addScaledVector(GN, 0.25).normalize()
+        : s
+            .multiplyScalar(Math.sin(1.42))
+            .addScaledVector(AXIS, up * Math.cos(1.42))
+            .normalize();
+    this.stars.figure = -1;
+    this.off3 = null;
+    this.hopTo(HOLE, 'x-1', D1, Math.log((stars ? 7e4 : 34) * (this.width > this.height ? 1 : 1.55)));
+  }
+  /** A nebula, a cluster, a quasar: whatever it is, from a good distance and on our side of it. */
+  toSpot(i: number): void {
+    const a = this.won.arrive(i, this.width > this.height, this.D);
+    this.stars.figure = -1;
+    this.off3 = null;
+    this.hopTo(SPOT + i, 'x-1', a.dir, Math.log(a.d));
+  }
+  /** Our corner of the Milky Way, with its nebulae and clusters round the Sun. */
+  toNearby(): void {
+    const D1 = GC_DIR.clone()
+      .negate()
+      .applyAxisAngle(GN, 0.5)
+      .multiplyScalar(Math.cos(1.02))
+      .addScaledVector(GN, Math.sin(1.02))
+      .normalize();
+    this.stars.figure = -1;
+    this.off3 = new V();
+    this.hopTo(0, 'earth', D1, this.lOf(this.width > this.height ? 26000 : 40000, 0));
+    if (this.hop) this.hop.pb = new V();
+    if (this.reduced) this.pivotLy.set(0, 0, 0);
+  }
+  /** A constellation from the side, where its flat picture falls apart. */
+  toFigure(j: number): void {
+    const b = this.stars.figureBox(j),
+      a = b.mid.clone().normalize(),
+      up = new V(0, 1, 0),
+      side = new V().crossVectors(a, up);
+    if (side.lengthSq() < 0.02) side.set(1, 0, 0);
+    side.normalize();
+    const D1 = side.multiplyScalar(0.82).addScaledVector(a, -0.42).addScaledVector(up, 0.38).normalize(),
+      half = Math.max(b.size, b.mid.length() * 0.55),
+      d = half * (this.width > this.height ? 3.4 : 5);
+    this.stars.figure = j;
+    const i = 0;
+    this.hopTo(i, 'earth', D1, this.lOf(d, 0));
+    this.hop && (this.hop.pb = b.mid.clone().multiplyScalar(0.55));
+    this.off3 = b.mid.clone().multiplyScalar(0.55);
+    if (this.reduced) this.pivotLy.copy(this.off3);
+  }
+  /** Where the pivot rests when it is between the Sun and a constellation rather than on a star. */
+  private off3: V3 | null = null;
+  /** Leave another star's system for our own, then do the rest. */
+  private viaSun(then: () => void): boolean {
+    this.off3 = null;
+    if (!this.sysI && this.dly < 2) return false;
+    if (this.sysI || this.pivotLy.lengthSq() > 0.01) {
+      const e = this.space.abs('jupiter').addScaledVector(this.space.abs('saturn'), 0.9).negate(),
+        yaw = Math.atan2(e.x, e.z);
+      this.hopTo(
+        0,
+        'earth',
+        new V(Math.sin(yaw) * 0.88, 0.48, Math.cos(yaw) * 0.88).normalize(),
+        Math.log(this.overviewDist()),
+        then,
+      );
+      return true;
+    }
+    return false;
+  }
+  private start(to: string, D1: V3 | null, l1: number, ms: number, ground = false, done?: () => void): void {
+    const same = to === this.focus || this.slide > 0.985,
+      from = same ? to : this.focus;
+    this.vy = this.vp = 0;
+    let apex = 0;
+    if (!same) {
+      const L = this.sysI ? this.absOf(from).distanceTo(this.absOf(to)) : this.space.gap(from, to, +this.trueOn);
+      apex = Math.log(Math.max(L * 0.85, !this.sysI && !this.space.kin(from, to) && !this.trueOn ? 27 : 0, 1e-3));
+    }
+    this.focus = to;
+    if (this.reduced) {
+      if (D1) this.D.copy(ground ? D1.clone().applyQuaternion(this.globe.root.quaternion) : D1);
+      this.l = this.lTo = l1;
+      this.fly = null;
+      done?.();
+      return;
+    }
+    const D0 = this.D.clone();
+    if (ground) D0.applyQuaternion(this.globe.root.quaternion.clone().invert());
+    this.fly = { D0, D1, ground, l0: this.l, l1, from, t0: performance.now(), ms, apex, done };
+  }
+  /** Glide over the ground to a place, or in from anywhere to the Earth. Distance in Earth radii. */
+  toGround(lat: number, lon: number, distR: number, ms = 1500): void {
+    if (this.viaSun(() => this.toGround(lat, lon, distR, ms))) return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit');
+    const D1 = dirOf(lat, lon),
+      here = this.D.clone().applyQuaternion(this.globe.root.quaternion.clone().invert()),
+      l1 = LE + Math.log(distR),
+      span = Math.abs(l1 - this.l) + (this.focus === 'earth' ? 0 : 5);
+    this.start(
+      'earth',
+      D1,
+      l1,
+      span > 1.6 ? clamp(1300 + span * 620, 2200, 5200) : ms * clamp(0.65 + here.angleTo(D1) * 0.35, 0.65, 1.35),
+      true,
+    );
+  }
+  /** Keep the direction, change only how far away we are from the Earth. */
+  toEarth(distR: number, ms?: number): void {
+    if (this.viaSun(() => this.toEarth(distR, ms))) return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit');
+    const l1 = LE + Math.log(distR),
+      span = Math.abs(l1 - this.l) + (this.focus === 'earth' || this.slide > 0.98 ? 0 : 4);
+    const D = this.D.clone();
+    if (Math.abs(D.y) > 0.75) {
+      D.y = Math.sign(D.y) * 0.5;
+      D.normalize();
+    }
+    this.start('earth', this.focus === 'earth' && this.slide < 0.5 ? null : D, l1, ms ?? clamp(900 + span * 640, 1200, 5200));
+  }
+  toBody(id: string, ms = 0): void {
+    if (this.viaSun(() => this.toBody(id, ms))) return;
+    const sp = this.space,
+      c = sp.craft.some((k) => k.id === id);
+    if (!c && !sp.bodies.has(id)) return this.overview();
+    if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
+    if (id === 'earth') return this.toEarth(60);
+    const R = sp.sizeAt(id, this.trueOn),
+      s = sp.abs(id).multiplyScalar(-1);
+    if (id === 'moon') s.copy(sp.abs('moon')).negate();
+    s.normalize();
+    let yaw = Math.atan2(s.x, s.z),
+      pitch = 0.16,
+      d = R * (id === 'saturn' ? 7.6 : id === 'sun' ? 4.6 : id === 'ceres' || id === 'vesta' ? 7 : 4.7);
+    if (id === 'sun') {
+      yaw = Math.atan2(this.D.x, this.D.z);
+      pitch = 0.1;
+    } else if (c) {
+      yaw += 0.8;
+      pitch = 0.24;
+      d = 0.075;
+    } else if (id === 'saturn') {
+      yaw += 0.72;
+      pitch = 0.3;
+    } else if (id === 'ceres' || id === 'vesta') {
+      yaw += 1.2;
+      pitch = 0.1;
+    } else yaw += 0.78;
+    if (this.width < this.height) d *= c ? 1.2 : id === 'saturn' ? 1.35 : 1.25;
+    let l1 = Math.log(d),
+      D1 = new V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    // A moon is best seen with its planet behind it, as long as that leaves it in daylight.
+    const par = sp.bodies.get(id)?.def.parent;
+    if (par) {
+      const a = sp.abs(id).sub(sp.abs(par)).normalize();
+      if (a.dot(s) > -0.3) {
+        D1 = a
+          .applyAxisAngle(new V(0, 1, 0), -0.27)
+          .addScaledVector(new V(0, 1, 0), 0.05)
+          .normalize();
+        l1 += 0.24;
+      }
+    }
+    this.start(
+      id,
+      D1,
+      l1,
+      ms || clamp(1500 + Math.abs(l1 - this.l) * 330 + (id === this.focus || this.slide > 0.98 ? 0 : 1500), 1800, 5200),
+    );
+  }
+  /** The side we are on, but from well above the plane the planets move in. */
+  dirAbove(): V3 {
+    const h = Math.hypot(this.D.x, this.D.z) || 1;
+    return new V((this.D.x / h) * 0.55, 0.835, (this.D.z / h) * 0.55).normalize();
+  }
+  /** Work out where everything is at a moment, so a journey that starts while the clock is jumping aims at where things will be. */
+  foresee(ms: number): void {
+    if (!this.sysI) this.space.solve(ms, this.tau, 1);
+  }
+  /** The Earth in the middle, seen from a chosen side and distance (scene units). */
+  toView(dir: V3, d: number, ms = 0): void {
+    if (this.viaSun(() => this.toView(dir, d, ms))) return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
+    if (Math.abs(dir.y) > 0.93) {
+      dir.y = Math.sign(dir.y) * 0.93;
+      dir.setLength(1);
+    }
+    const l1 = Math.log(d);
+    this.start(
+      'earth',
+      dir,
+      l1,
+      ms || clamp(1500 + Math.abs(l1 - this.l) * 330 + (this.focus === 'earth' ? 0 : 1500), 1800, 5200),
+    );
+  }
+  /** Over a place on the Moon or Mars. */
+  toSite(id: string, dir: V3, span = 0): void {
+    if (this.viaSun(() => this.toSite(id, dir, span))) return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
+    const D1 = dir.clone().applyQuaternion(this.space.bodies.get(id)!.group.quaternion),
+      h = Math.hypot(D1.x, D1.z) || 1e-6,
+      y = clamp(D1.y, -0.92, 0.92),
+      q = Math.sqrt(1 - y * y) / h;
+    D1.set(D1.x * q, y, D1.z * q);
+    const l1 = Math.log(this.space.sizeAt(id, this.trueOn) * (this.width < this.height ? 5.2 : 4.1)),
+      l2 = span ? Math.max(l1, Math.log(span * (this.width < this.height ? 5.8 : 4.6))) : l1;
+    this.start(id, D1, l2, clamp(1500 + Math.abs(l2 - this.l) * 330 + (id === this.focus ? 0 : 1500), 1800, 5200));
+  }
+  /** A direction that shows a mostly sunlit Earth, as near as possible to a longitude we would like to see. */
+  litDir(lon?: number, lat = 14): V3 {
+    const s = this.space.sun.value
+        .clone()
+        .sub(this.globe.root.position)
+        .normalize()
+        .applyQuaternion(this.globe.root.quaternion.clone().invert()),
+      sl = Math.atan2(-s.z, s.x) * R2D,
+      d = lon === undefined ? -38 : clamp(((lon - sl + 540) % 360) - 180, -52, 52);
+    return dirOf(lat, sl + d).applyQuaternion(this.globe.root.quaternion);
+  }
+  /** The whole Earth, lit, from any distance. */
+  toWhole(distR: number, lon?: number, ms?: number): void {
+    if (this.viaSun(() => this.toWhole(distR, lon, ms))) return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit');
+    const l1 = LE + Math.log(distR),
+      span = Math.abs(l1 - this.l) + (this.focus === 'earth' || this.slide > 0.98 ? 0 : 4);
+    this.start('earth', this.litDir(lon), l1, ms ?? clamp(1100 + span * 640, 1500, 5200));
+  }
+  /** Opening shot: somewhat further out than where we settle. */
+  open(distR: number, lon: number): void {
+    this.D.copy(this.litDir(lon));
+    this.l = this.lTo = LE + Math.log(distR);
+  }
+  overview(ms = 0): void {
+    if (
+      this.viaSun(() => {
+        /* arriving is enough */
+      })
+    )
+      return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit', 600); // Stand opposite the giants, so the Sun lights the faces we see.
+    const e = new V();
+    for (const [id, w] of [
+      ['jupiter', 1],
+      ['saturn', 0.9],
+      ['uranus', 0.4],
+      ['neptune', 0.3],
+    ] as const)
+      e.addScaledVector(this.space.abs(id).normalize(), -w);
+    if (Math.hypot(e.x, e.z) < 0.35) e.copy(this.space.abs('earth'));
+    const yaw = Math.atan2(e.x, e.z),
+      pitch = this.width < this.height ? 0.74 : 0.5,
+      l1 = Math.log(this.overviewDist());
+    this.start(
+      this.focus,
+      new V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)),
+      l1,
+      ms || clamp(1500 + Math.abs(l1 - this.l) * 560, 1800, 5000),
+    );
+  }
+  /** Swap the squeezed ruler for the real one, or back. Sizes near you do not change; the emptiness between things does. */
+  setTrue(v: boolean, now = false): void {
+    this.trueOn = v;
+    if (now) {
+      this.trueK = +v;
+      return;
+    }
+    if (this.slideAt(this.fly ? this.fly.l1 : this.l) > 0.4) {
+      this.lTo = Math.log(this.overviewDist());
+      this.start(this.focus, null, this.lTo, 2600);
+    }
+  }
+  setMode(m: Mode, ms = 1200): void {
+    const g = this.globe;
+    if (m === g.mode) return;
+    this.blend =
+      this.reduced || this.distR > 40
+        ? null
+        : { from: { pos: this.last.pos.clone(), quat: this.last.quat.clone(), fov: this.last.fov }, t0: performance.now(), ms };
+    if (m === 'follow') g.startFollow();
+    if (m === 'orbit') {
+      this.fly = null;
+      this.D.copy(this.last.pos).normalize();
+      if (g.mode === 'follow') {
+        const q = geodetic(g.satPos[0], g.satPos[1], g.satPos[2]);
+        dirOf(clamp(q[0] * R2D, -80, 80), q[1] * R2D, this.D);
+      }
+      this.D.applyQuaternion(g.root.quaternion);
+    }
+    g.mode = m;
+  }
+
+  // ---------- hands on ----------
+  zoom(f: number, x = -1, y = -1): void {
+    // Looking at the whole system, zooming in goes to whatever is under the pointer.
+    if (f < 1 && x >= 0 && !this.flying && this.dly > 1.5) {
+      const i = this.pickPlace(x, y, 60, true);
+      if (i >= 0 && i !== this.sysI) this.aim(i);
+    } else if (f < 1 && x >= 0 && this.slide > 0.985 && !this.fly) {
+      const id = this.pick(x, y, 70);
+      if (id && (this.sysI ? id[0] === 'x' : this.space.bodies.has(id))) this.focus = id;
+    }
+    const g = this.globe;
+    this.onHand();
+    if (g.mode === 'follow') {
+      const d = g.follow.dTo * f;
+      if (d < 1.6) {
+        g.follow.dTo = clamp(d, 0.03, 1.6);
+        return;
+      }
+    } else if (g.mode === 'sky') {
+      g.look.fov = clamp(g.look.fov * f, 24, 100);
+      return;
+    }
+    if (this.hop) {
+      this.settleHop();
+      this.lTo = this.l;
+    }
+    this.fly = null;
+    const far = this.stars.ready
+        ? this.lOf(this.won.ready ? 2.4e11 : this.gal.ready ? 1.3e9 : 1500)
+        : Math.log(mixLog(150, 1.2e6, this.trueK)),
+      miss = this.pivotLy.distanceTo(this.home());
+    if (f > 1 && !this.stars.ready) void this.stars.load().catch(() => {});
+    if (f > 1 && this.dly > 2 && !this.gal.ready) void this.gal.load().catch(() => {});
+    // At true scale most of the way out is empty: between the Moon and the planets, and between the planets and the stars, each turn of the wheel goes further.
+    const r = this.lTo - Math.log(E),
+      ly = this.ly(this.lTo),
+      empty =
+        ly > 100
+          ? 0.9 * smooth(150, 500, ly) * (1 - smooth(4000, 9000, ly)) +
+            0.6 * smooth(2.5e5, 6e5, ly) * (1 - smooth(2e10, 6e10, ly))
+          : this.sysI
+            ? 0
+            : this.trueK * (smooth(5, 6.5, r) * (1 - smooth(9.5, 11, r)) + smooth(15.2, 16.5, r) * (1 - smooth(19, 20.5, r)));
+    this.lTo = clamp(
+      this.lTo + Math.log(f) * (1 + empty),
+      Math.max(Math.log(this.minDist(this.focus)), miss > 0.01 ? this.lOf(miss * 1.6) : -99),
+      far,
+    );
+  }
+  /** Hang from another star without moving yet; the view glides across. */
+  private aim(i: number): void {
+    this.off3 = null;
+    this.stars.figure = -1;
+    this.hang(i);
+    this.focus = i ? 'x-1' : 'earth';
+    this.furnish(i);
+  }
+  private home(): V3 {
+    return this.off3 ?? this.restAt(this.sysI, this.dly);
+  }
+  private settleHop(): void {
+    const h = this.hop;
+    if (!h) return;
+    this.hop = null;
+    if (!h.landed && this.stars.ready) {
+      const near = this.pivotLy.distanceTo(h.pa) < this.pivotLy.distanceTo(h.pb) ? h.a : h.b;
+      if (this.dly > 2.2) this.hang(near);
+      else return;
+      this.focus = near === h.b ? h.focus : near ? 'x-1' : 'earth';
+      this.furnish(near);
+    }
+  }
+  nudge(dx: number, dy: number): void {
+    if (this.hop) return;
+    const g = this.globe;
+    if (g.mode === 'follow') {
+      g.follow.vy += dx * 1.2;
+      g.follow.vp += dy * 0.9;
+    } else if (g.mode === 'sky') {
+      g.look.va += dx * 60;
+      g.look.ve += dy * 40;
+    } else {
+      this.fly = null;
+      const s = clamp(this.dist / this.sizeOf(this.focus) - 1, 0.1, 2.2);
+      this.vy += dx * 0.5 * s;
+      this.vp += dy * 0.42 * s;
+    }
+  }
+  private up(): V3 {
+    if (this.sysI >= SPOT) return this.won.up(this.sysI - SPOT, this.dly);
+    if (this.sysI >= HOLE)
+      return AXIS.clone()
+        .multiplyScalar(GN.dot(AXIS) < 0 ? -1 : 1)
+        .lerp(GN, smooth(Math.log(400), Math.log(9000), this.l))
+        .normalize();
+    if (this.sysI >= GAL) {
+      const R = this.gal.radius(this.sysI - GAL);
+      return this.gup
+        .clone()
+        .lerp(GN, smooth(Math.log(8 * R), Math.log(60 * R), Math.log(this.dly)))
+        .normalize();
+    }
+    const u = this.up0(),
+      k = smooth(Math.log(2500), Math.log(40000), Math.log(Math.max(this.dly, 1e-9)));
+    return k > 0 ? u.lerp(GN, k).normalize() : u;
+  }
+  private up0(): V3 {
+    const w = (id: string) => (!this.sysI && id === 'earth' ? 1 - smooth(Math.log(26 * E), Math.log(150 * E), this.l) : 0),
+      f = this.fly,
+      k = f && f.from !== this.focus ? this.shift(f) : 1,
+      a = w(this.focus) * k + (f && k < 1 ? w(f.from) * (1 - k) : 0);
+    if (this.sysI) {
+      const [la, lb] = this.ends();
+      return new V(0, 1, 0).lerp(this.exo.normal, 1 - smooth(la, lb, this.l)).normalize();
+    }
+    return new V(0, 1, 0).lerp(this.space.bodies.get('earth')!.spin, a).normalize();
+  }
+  private turn(yaw: number, pitch: number): void {
+    const u = this.up(),
+      s = clamp(this.D.dot(u), -1, 1),
+      p = clamp(Math.asin(s) + pitch, -1.52, 1.52),
+      h = this.D.clone().addScaledVector(u, -s);
+    if (h.lengthSq() < 1e-8) h.set(1, 0, 0);
+    h.normalize().applyAxisAngle(u, yaw);
+    this.D.copy(h).multiplyScalar(Math.cos(p)).addScaledVector(u, Math.sin(p)).normalize();
+  }
+  private controls(): void {
+    const c = this.canvas,
+      pts = new Map<number, { x: number; y: number }>(),
+      g = this.globe;
+    let pinch = 0,
+      moved = 0,
+      last = 0;
+    c.addEventListener('pointerdown', (e) => {
+      c.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) moved = 0;
+      this.vy = this.vp = 0;
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = Math.hypot(a.x - b.x, a.y - b.y);
+        moved = 99;
+      }
+    });
+    c.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) {
+        this.onHover(e.clientX, e.clientY);
+        return;
+      }
+      const dx = e.clientX - p.x,
+        dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      moved += Math.abs(dx) + Math.abs(dy);
+      last = performance.now();
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()],
+          d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch > 0) this.zoom((pinch / d) ** 1.3, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        pinch = d;
+        return;
+      }
+      if (moved < 4) return;
+      const rad = (2 * Math.tan((this.camera.fov * D2R) / 2)) / this.height;
+      if (g.mode === 'follow') {
+        g.follow.yaw -= dx * 0.006;
+        g.follow.pitch = clamp(g.follow.pitch + dy * 0.005, -1.2, 1.5);
+        g.follow.vy = -dx * 0.36;
+        g.follow.vp = dy * 0.3;
+      } else if (g.mode === 'sky') {
+        g.look.az -= dx * rad * R2D;
+        g.look.el = clamp(g.look.el + dy * rad * R2D, -8, 90);
+        g.look.va = -dx * rad * R2D * 60;
+        g.look.ve = dy * rad * R2D * 60;
+      } else {
+        if (this.hop) return;
+        if (this.fly) {
+          this.fly = null;
+          this.lTo = this.l;
+        }
+        this.track = false;
+        this.onHand();
+        const s = clamp((this.dist / Math.max(1e-6, this.sizeOf(this.focus)) - 1) * rad * 1.04, 0, 0.0065),
+          k = s / Math.max(0.3, Math.sqrt(1 - Math.min(1, this.D.dot(this.up()) ** 2)));
+        this.turn(-dx * k, dy * s);
+        this.vy = -dx * k * 60;
+        this.vp = dy * s * 60;
+      }
+    });
+    const up = (e: PointerEvent) => {
+      if (!pts.delete(e.pointerId)) return;
+      if (performance.now() - last > 70) {
+        this.vy = this.vp = g.look.va = g.look.ve = g.follow.vy = g.follow.vp = 0;
+      }
+      if (!pts.size && moved < 7 && e.type === 'pointerup') this.onTap(e.clientX, e.clientY, e.pointerType === 'touch');
+    };
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
+    c.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.onHover(-99, -99);
+        this.zoom(
+          Math.exp(clamp(e.deltaY * (e.deltaMode ? 16 : 1), -120, 120) * (e.ctrlKey ? 0.009 : 0.0021)),
+          e.clientX,
+          e.clientY,
+        );
+      },
+      { passive: false },
+    );
+  }
+
+  // ---------- every frame ----------
+  /** How far a flight has moved its pivot from one body to the next. */
+  private shift(f: Fly, now = performance.now()): number {
+    const k = clamp((now - f.t0) / f.ms, 0, 1);
+    return f.apex > f.l0 ? smooth(0.4, 0.6, k) : smooth(0, 0.5, k);
+  }
+  resize(w: number, h: number, dpr: number): void {
+    this.width = w;
+    this.height = h;
+    this.px = dpr;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(w, h);
+    this.bloom.setSize((w * dpr) / 2, (h * dpr) / 2);
+    const q = Math.min(0.8, Math.sqrt((this.phone ? 4.2e5 : 1.15e6) / (w * h * dpr * dpr)));
+    this.softRT.setSize(Math.max(4, Math.round(w * dpr * q)), Math.max(4, Math.round(h * dpr * q)));
+    this.globe.resize(w, h, dpr);
+    this.space['beltU'].uPx.value = dpr;
+    this.stars.px = dpr;
+    if (this.sky) this.sky.mat.uniforms.uPx.value = dpr;
+  }
+
+  update(ms: number, dt: number, now: number): void {
+    this.ms = ms;
+    if (this.hop) this.stepHop(now);
+    const g = this.globe,
+      sp = this.space,
+      alien = this.sysI > 0,
+      sys = alien && this.sysI < GAL;
+    let shift = 1;
+    this.trueK = this.reduced ? +this.trueOn : clamp(this.trueK + (this.trueOn ? dt : -dt) / 2.4, 0, 1);
+    let fl = this.fly;
+    // distance
+    if (this.hop) {
+      /* set by the journey */
+    } else if (fl) {
+      const k = clamp((now - fl.t0) / fl.ms, 0, 1),
+        top = Math.max(fl.apex, fl.l0);
+      if (fl.from !== this.focus) shift = this.shift(fl, now);
+      this.l =
+        fl.from !== this.focus && top > fl.l1
+          ? fl.l0 + (top - fl.l0) * smooth(0, 0.5, k) + (fl.l1 - top) * smooth(fl.apex > fl.l0 ? 0.5 : 0.2, 1, k)
+          : fl.l0 + (fl.l1 - fl.l0) * ease(k);
+      if (fl.ground && fl.D1)
+        this.l += Math.sin(Math.PI * k) * Math.min(0.3, fl.D0.angleTo(fl.D1) * 0.12) * (Math.abs(fl.l1 - fl.l0) < 1 ? 1 : 0);
+      this.lTo = this.l;
+    } else this.l += (this.lTo - this.l) * (1 - Math.exp(-dt * 9));
+    // scale, then everyone's position
+    const from = fl && shift < 1 ? fl.from : this.focus;
+    this.tau = Math.max(ease(this.trueK), this.near(from, this.l) * (1 - shift) + this.near(this.focus, this.l) * shift);
+    const t2 = Math.max(
+      ease(this.trueK),
+      this.nearMoons(from, this.l) * (1 - shift) + this.nearMoons(this.focus, this.l) * shift,
+    );
+    if (sys) this.exo.solve(ms);
+    else if (!alien) sp.solve(ms, this.tau, t2);
+    const qe = g.root.quaternion;
+    // direction
+    if (this.hasPrev && this.lock && !this.visits.sel && !alien && this.focus === 'earth' && g.mode === 'orbit' && !fl?.ground) {
+      const dq = qe.clone().multiply(this.qPrev.clone().invert()),
+        w = 1 - smooth(Math.log(12 * E), Math.log(30 * E), this.l);
+      if (w > 0) {
+        const d = this.D.clone().applyQuaternion(dq);
+        this.D.lerp(d, w).normalize();
+      }
+    }
+    this.qPrev.copy(qe);
+    this.hasPrev = true;
+    if (fl?.D1) {
+      const k = clamp((now - fl.t0) / fl.ms, 0, 1),
+        e = fl.from !== this.focus ? smooth(0.25, 0.8, k) : ease(k),
+        a = fl.D0,
+        b = fl.D1,
+        ang = a.angleTo(b),
+        d = a.clone();
+      if (ang > 1e-4 && ang < 3.14) {
+        const s = Math.sin(ang);
+        d.multiplyScalar(Math.sin((1 - e) * ang) / s).addScaledVector(b, Math.sin(e * ang) / s);
+      } else d.lerp(b, e);
+      d.normalize();
+      if (fl.ground) d.applyQuaternion(qe);
+      this.D.copy(d);
+    } else if (!this.hop) {
+      if (Math.abs(this.vy) + Math.abs(this.vp) > 1e-5) this.turn(this.vy * dt, this.vp * dt);
+      const q = Math.exp(-dt * 3.3);
+      this.vy *= q;
+      this.vp *= q;
+    }
+    if (fl && now - fl.t0 >= fl.ms) {
+      this.fly = null;
+      fl.done?.();
+    }
+    if (this.track && !fl && g.selected >= 0 && g.mode === 'orbit' && this.focus === 'earth') {
+      const d = new V(g.satPos[0], g.satPos[2], -g.satPos[1]).normalize();
+      const y = clamp(d.y, -0.94, 0.94),
+        h = Math.hypot(d.x, d.z) || 1,
+        q = Math.sqrt(1 - y * y) / h;
+      d.set(d.x * q, y, d.z * q).applyQuaternion(qe);
+      this.D.lerp(d, 1 - Math.exp(-dt * 5)).normalize();
+    }
+    // pivot: the body, sliding to the Sun as the whole system comes into view
+    this.slide = this.slideAt(this.l);
+    const pivot = this.absOf(from)
+      .lerp(this.absOf(this.focus), shift)
+      .multiplyScalar(1 - this.slide);
+    if (sys) this.exo.settle(pivot);
+    else if (!alien) sp.settle(pivot);
+    // among the stars
+    const st = this.stars;
+    if (!this.hop) {
+      this.dly = this.ly(this.l);
+      if (st.ready) {
+        const to = this.home(),
+          miss = this.pivotLy.distanceTo(to);
+        if (miss > 1e-5) {
+          if (this.dly > 1 && !this.reduced) {
+            this.pivotLy.lerp(to, 1 - Math.exp(-dt * 5));
+            if (miss > this.dly * 0.6) {
+              this.l = Math.max(this.l, this.lOf(miss * 1.6));
+              this.dly = this.ly(this.l);
+            }
+          } else this.pivotLy.copy(to);
+        }
+      }
+    }
+    st.pivot.value.copy(this.pivotLy);
+    st.cam.value.copy(this.D).multiplyScalar(this.dly);
+    st.look.copy(this.D).negate();
+    st.stage = alien ? 1 : smooth(0.0045, 0.03, this.dly);
+    const [la, lb] = this.ends(),
+      fade = this.sysI >= GAL ? 0 : 1 - smooth(la + (lb - la) * 0.3, lb - (lb - la) * 0.18, this.l),
+      here = this.dly < 0.2 && this.sysI < GAL;
+    const eye = this.pivotLy.clone().add(st.cam.value);
+    this.sunLy = eye.length();
+    this.gcLy = eye.distanceTo(GC);
+    if (this.sysI === HOLE && !this.hop) this.gcLy = this.dly;
+    st.fade = (1 - smooth(2500, 14000, this.sunLy)) * (1 - this.won.near);
+
+    // camera
+    const cam = this.camera,
+      m = new THREE.Matrix4(),
+      dist = this.dist,
+      tall = this.width / this.height,
+      wideFov = 2 * Math.atan(Math.tan((FOV * D2R) / 2) * (tall < 0.95 ? Math.min(1.62, 0.95 / tall) : 1)) * R2D;
+    cam.position.copy(this.D).multiplyScalar(dist);
+    m.lookAt(cam.position, new V(), this.up());
+    cam.quaternion.setFromRotationMatrix(m);
+    cam.fov = wideFov;
+    const iq = qe.clone().invert(),
+      e0 = g.root.position;
+    let p: Pose = {
+      pos: cam.position.clone().sub(e0).divideScalar(E).applyQuaternion(iq),
+      quat: iq.clone().multiply(cam.quaternion),
+      fov: wideFov,
+    };
+    const special = g.pose();
+    if (special) p = special;
+    if (this.blend) {
+      const k = clamp((now - this.blend.t0) / this.blend.ms, 0, 1),
+        e = ease(k),
+        a = this.blend.from,
+        ang = a.pos.angleTo(p.pos),
+        la = a.pos.length(),
+        lb = p.pos.length(),
+        d = a.pos.clone().normalize(),
+        b = p.pos.clone().normalize();
+      if (ang > 1e-4 && ang < 3.14) {
+        const s = Math.sin(ang);
+        d.multiplyScalar(Math.sin((1 - e) * ang) / s).addScaledVector(b, Math.sin(e * ang) / s);
+      } else d.lerp(b, e);
+      p = {
+        pos: d.setLength(Math.exp(Math.log(la) * (1 - e) + Math.log(lb) * e)),
+        quat: a.quat.clone().slerp(p.quat, e),
+        fov: a.fov + (p.fov - a.fov) * e,
+      };
+      if (k >= 1) this.blend = null;
+    }
+    if (special || this.blend || g.mode !== 'orbit') {
+      cam.position.copy(p.pos).applyQuaternion(qe).multiplyScalar(E).add(e0);
+      cam.quaternion.copy(qe).multiply(p.quat);
+      cam.fov = p.fov;
+    }
+    this.last = p;
+    this.off.x += (this.offTo.x - this.off.x) * (1 - Math.exp(-dt * 6));
+    this.off.y += (this.offTo.y - this.off.y) * (1 - Math.exp(-dt * 6));
+    const er = p.pos.length();
+    let near = Infinity;
+    if (sys) {
+      near = cam.position.distanceTo(this.exo.rel(-1)) - this.exo.R;
+      this.exo.balls.forEach((b, j) => {
+        near = Math.min(near, cam.position.distanceTo(this.exo.rel(j)) - b.R);
+      });
+    } else if (!alien)
+      for (const b of sp.bodies.values())
+        if (b.group.visible) near = Math.min(near, cam.position.distanceTo(b.pos) - b.R * 1.001);
+    cam.near =
+      g.mode === 'sky'
+        ? 0.0004 * E
+        : g.mode === 'follow'
+          ? Math.max(0.0015, g.follow.d * 0.12) * E
+          : clamp(Math.min(near * 0.22, dist * 0.04), 0.00002, 30);
+    cam.setViewOffset(this.width, this.height, -this.off.x, -this.off.y, this.width, this.height);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    const ec = g.camera;
+    ec.position.copy(p.pos);
+    ec.quaternion.copy(p.quat);
+    ec.fov = cam.fov;
+    ec.aspect = cam.aspect;
+    ec.near = cam.near / E;
+    ec.far = 5e5;
+    ec.setViewOffset(this.width, this.height, -this.off.x, -this.off.y, this.width, this.height);
+    ec.updateProjectionMatrix();
+    ec.updateMatrixWorld();
+
+    // layers
+    this.solar.visible = !alien && fade > 0.002;
+    const at = !alien && this.focus === 'earth' && (!fl || shift > 0.99) ? Math.min(er, 1e4) : 1e4;
+    g.dist = g.mode === 'orbit' ? at : Math.min(at, er);
+    const far = smooth(16, 40, g.dist);
+    sp.far = far * fade;
+    sp.fade = fade;
+    const sun = sys ? this.exo.rel(-1) : sp.sun.value,
+      dir = sun.clone().sub(e0).normalize();
+    this.light.position.copy(sun);
+    const deep = this.focus !== 'earth' || far > 0.6;
+    this.hemi.color.setHex(deep ? 0x24324a : 0x3a4f78);
+    this.hemi.groundColor.setHex(deep ? 0x0a0d14 : 0x6f9fe6);
+    this.hemi.intensity = deep ? 0.5 : 0.8;
+    if (this.solar.visible) g.update(ms, dt, now, dir, !this.blend, this.hemi, this.scene);
+    const close = this.slide > 0.5 ? '' : shift < 0.5 ? from : this.focus,
+      pxk = this.height / (2 * Math.tan((cam.fov * D2R) / 2));
+    this.exo.update(cam.position, pxk, now, sys && this.slide < 0.5 ? this.ball(this.focus) : -1, sys ? fade : 0, this.px);
+    if (this.solar.visible) {
+      sp.update(cam, this.height, dt, now, close, !!fl, this.sky, this.trueK > 0.5);
+      this.visits.update(ms, dt, this.px, cam.position, this.slide > 0.6 ? '' : shift < 0.5 ? from : this.focus, dist);
+    }
+    st.update(dt, this.dly, 1.5, here, sp.showCon);
+    // the Galaxy from outside, the other galaxies, and the middle of our own
+    const inner = 1 - smooth(60, 900, this.gcLy);
+    this.gal.look.copy(st.look);
+    this.gal.update(
+      dt,
+      this.pivotLy,
+      st.cam.value,
+      this.dly,
+      pxk,
+      this.px,
+      smooth(3200, 11000, this.sunLy),
+      smooth(5000, 4e4, this.sunLy) * (1 - inner) * (1 - 0.97 * smooth(1.1e9, 9e9, this.sunLy)) * (1 - this.won.near),
+      (1 - inner) * (1 - this.won.near),
+    );
+    this.hole.update(
+      ms,
+      cam,
+      this.sysI === HOLE && !this.hop ? this.D.clone().multiplyScalar(dist) : eye.sub(GC).divideScalar(RS_LY),
+      inner,
+      1,
+      this.px,
+    );
+    this.won.update(
+      ms,
+      dt,
+      now,
+      cam,
+      this.pivotLy,
+      st.cam.value,
+      this.dly,
+      this.sunLy,
+      this.sysI >= SPOT && !this.hop ? this.sysI - SPOT : -1,
+      pxk,
+      this.px,
+    );
+    if (this.sky) {
+      const s = g.mode === 'sky',
+        k = 1 - Math.exp(-dt * 4),
+        want = s ? (this.constellations ? 0.085 : 0) : far > 0.5 ? (sp.showCon ? 0.034 : 0) : this.constellations ? 0.05 : 0;
+      this.sky.lineAlpha += (want * (1 - st.stage) - this.sky.lineAlpha) * (st.stage > 0.01 ? 1 : k);
+      const gn = s ? 2.2 : 1.05 + 0.45 * far,
+        mk = s ? 1.5 : (0.62 + 0.34 * far) * (1 - 0.35 * smooth(2, 300, this.dly));
+      this.gain += (gn - this.gain) * k;
+      this.sky.gain = this.gain;
+      this.sky.alpha = 1 - st.stage;
+      this.milky += (mk - this.milky) * k;
+      this.sky.milkyGain = this.milky * (1 - smooth(2200, 9000, this.sunLy)) * (1 - this.won.near);
+    }
+  }
+  private gain = 1;
+  private milky = 0.6;
+  private ms = 0;
+  /** One step of a journey between stars. The old system goes and the new one appears while both are only points. */
+  private stepHop(now: number): void {
+    const h = this.hop!,
+      k = clamp((now - h.t0) / h.ms, 0, 1),
+      up = h.topA > h.l0 + 0.05,
+      shift = up ? smooth(0.36, 0.64, k) : smooth(0, 0.55, k);
+    if (up && !h.landed && k >= 0.5) {
+      h.landed = true;
+      this.sysI = h.b;
+      this.focus = h.focus;
+    }
+    this.l = this.lTo = !up
+      ? h.l0 + (h.l1 - h.l0) * smooth(0.12, 1, k)
+      : k < 0.5
+        ? h.l0 + (h.topA - h.l0) * smooth(0, 0.5, k)
+        : h.topB + (h.l1 - h.topB) * smooth(0.5, 1, k);
+    this.pivotLy.copy(h.pa).lerp(h.pb, shift);
+    this.dly = this.ly(this.l);
+    if (h.D1) {
+      const e = smooth(0.15, 0.9, k),
+        ang = h.D0.angleTo(h.D1),
+        d = h.D0.clone();
+      if (ang > 1e-4 && ang < 3.14) {
+        const q = Math.sin(ang);
+        d.multiplyScalar(Math.sin((1 - e) * ang) / q).addScaledVector(h.D1, Math.sin(e * ang) / q);
+      } else d.lerp(h.D1, e);
+      this.D.copy(d).normalize();
+    }
+    if (k >= 1) {
+      this.hop = null;
+      h.done?.();
+    }
+  }
+  set glow(v: boolean) {
+    this.bloom.enabled = v;
+  }
+  render(): void {
+    const v = this.soft.children.some((o) => o.visible);
+    this.softQuad.visible = v;
+    if (v) {
+      this.renderer.setRenderTarget(this.softRT);
+      this.renderer.render(this.soft, this.camera);
+      this.renderer.setRenderTarget(null);
+    }
+    this.composer.render();
+  }
+
+  // ---------- picking ----------
+  project(p: V3): { x: number; y: number } | null {
+    const v = p.clone().project(this.camera);
+    if (v.z > 1 || v.z < -1) return null;
+    return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
+  }
+  labels(): Label[] {
+    const st = this.stars,
+      cam = this.camera.position,
+      out: Label[] = this.sysI
+        ? this.exo.group.visible && this.space.fade > 0.35 && this.dly < 0.2
+          ? this.exo.labels(this.dist)
+          : []
+        : this.solar.visible && this.space.fade > 0.35
+          ? this.space
+              .labels(cam, this.dist, this.globe.mode === 'sky')
+              .concat(this.globe.mode === 'orbit' ? this.visits.labels() : [])
+          : [],
+      far = (d: V3) => d.multiplyScalar(this.away).add(cam);
+    if (this.sysI === HOLE && this.dly < 40) {
+      const c = this.D.clone().multiplyScalar(this.dist),
+        rc = this.dist;
+      if (rc > 2500)
+        out.push({ id: 'hole', text: 'Sagittarius A*', pos: far(c.clone().negate().normalize()), cls: 'big', rank: 500 });
+      if (rc > 700 && rc < 3e6)
+        SSTARS.forEach((s, i) => {
+          const v = this.hole.at[i].clone().sub(c),
+            d = v.length();
+          if (s.a * (1 + s.e) > rc * 0.012 && d < rc * 6)
+            out.push({
+              id: `b${i}`,
+              text: s.n,
+              pos: far(v.normalize()),
+              cls: i === this.hole.selected ? 'big' : 'star',
+              rank: i === this.hole.selected ? 480 : 200 - s.K * 4,
+            });
+        });
+      return out;
+    }
+    if (this.sysI >= SPOT || this.dly > 25)
+      for (const l of this.won.labels(this.dly, this.sunLy, this.sysI >= SPOT ? this.sysI - SPOT : -1))
+        out.push({ id: l.id, text: l.text, pos: far(l.dir), cls: l.cls, rank: l.rank });
+    if (this.won.near > 0.5) return out;
+    if (this.sunLy > 7000) {
+      for (const l of this.gal.labels(performance.now(), this.dly, this.sysI >= GAL && this.sysI < HOLE ? this.sysI - GAL : -1))
+        out.push({ id: l.id, text: l.text, pos: far(l.dir), cls: l.cls, rank: l.rank });
+      if (this.sysI < GAL || this.dly > 1) return out;
+    }
+    if (st.ready && this.dly > 0.35)
+      for (const l of st
+        .labels(performance.now())
+        .slice(0, this.dly > 1200 ? 12 : 99)
+        .concat(this.dly > 1200 ? st.labels(performance.now()).filter((q) => !q.i) : []))
+        out.push({ id: `s${l.i}`, text: l.text, pos: far(l.dir), cls: l.cls, rank: l.rank });
+    else if (st.ready && this.sysI) {
+      const v = new V();
+      st.see(0, v);
+      out.push({ id: 's0', text: 'Our Sun', pos: far(v), cls: 'star', rank: 150 });
+    }
+    return out;
+  }
+  /** How far out to hang a name that is only a direction: behind everything here, yet inside what the camera can see. */
+  get away(): number {
+    return Math.min(1e5 + this.dist * 10, this.camera.far * 0.9);
+  }
+  /** Rings drawn at round distances from the Sun, named where they pass nearest the right-hand side. */
+  shellLabels(): { text: string; pos: V3 }[] {
+    const st = this.stars;
+    if (!st.ready || this.dly < 7 || this.sunLy > 5000 || st.figure >= 0) return [];
+    const c = this.camera,
+      right = new V(1, 0, 0).applyQuaternion(c.quaternion).setY(0).normalize(),
+      o: { text: string; pos: V3 }[] = [];
+    for (const r of SHELLS) {
+      if (r < this.dly * 0.09 || r > this.dly * 1.1) continue;
+      const v = right.clone().multiplyScalar(r).sub(st.pivot.value).sub(st.cam.value).normalize();
+      o.push({ text: `${r.toLocaleString('en-GB')} light-years`, pos: v.multiplyScalar(this.away).add(c.position) });
+    }
+    return o;
+  }
+  pickStar(x: number, y: number, r: number): number {
+    const c = this.camera,
+      m = new THREE.Matrix4().extractRotation(c.matrixWorldInverse).premultiply(c.projectionMatrix);
+    return this.dly < 0.35
+      ? -1
+      : this.stars.pick((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, (r / this.width) * 2, (r / this.height) * 2, m);
+  }
+  /** Place number for a label: a star, a galaxy, the hole. */
+  placeOf(id: string): number {
+    return /^w\d+$/.test(id)
+      ? SPOT + +id.slice(1)
+      : id === 'hole'
+        ? HOLE
+        : id === 'mw' || id === 's0'
+          ? 0
+          : id[0] === 'g'
+            ? GAL + +id.slice(1)
+            : /^s\d+$/.test(id)
+              ? +id.slice(1)
+              : -1;
+  }
+  /** Whatever can be visited under a point. When zooming, only things about as near as what we are looking at: the far background doesn't pull. */
+  pickPlace(x: number, y: number, r: number, near = false): number {
+    const wo = (() => {
+      const c = this.camera,
+        m = new THREE.Matrix4().extractRotation(c.matrixWorldInverse).premultiply(c.projectionMatrix);
+      return this.dly < 25 && this.sysI < SPOT
+        ? -1
+        : this.won.pick(
+            (x / this.width) * 2 - 1,
+            1 - (y / this.height) * 2,
+            (r / this.width) * 2,
+            (r / this.height) * 2,
+            m,
+            this.height / (2 * Math.tan((c.fov * D2R) / 2)),
+            this.sysI >= SPOT ? this.sysI - SPOT : -1,
+          );
+    })();
+    if (wo >= 0 && this.sysI !== HOLE) return SPOT + wo;
+    if (this.sunLy < 7000) {
+      const l = this.placeOf(this.pick(x, y, r * 0.7));
+      return l >= SPOT && !near ? l : this.pickStar(x, y, r);
+    }
+    if (this.gcLy < 900) return -1;
+    if (near && this.gcLy > 3e5) {
+      const v = new V();
+      this.gal.see(GC, v);
+      const q = this.project(v.multiplyScalar(this.away).add(this.camera.position));
+      if (q && Math.hypot(q.x - x, q.y - y) < r * 1.4) return 0;
+    }
+    const l = this.placeOf(this.pick(x, y, r * 0.7));
+    if (l >= 0 && (!near || l < GAL || l >= HOLE)) return l;
+    const c = this.camera,
+      m = new THREE.Matrix4().extractRotation(c.matrixWorldInverse).premultiply(c.projectionMatrix),
+      pxk = this.height / (2 * Math.tan((c.fov * D2R) / 2)),
+      i = this.gal.pick(
+        (x / this.width) * 2 - 1,
+        1 - (y / this.height) * 2,
+        (r / this.width) * 2,
+        (r / this.height) * 2,
+        m,
+        pxk,
+        this.sysI >= GAL && this.sysI < HOLE ? this.sysI - GAL : -1,
+      );
+    if (i < 0) return -1;
+    if (near && this.gal.list[i].dw && this.gal.lum[i] < 7.4) return -1;
+    if (near && this.gal.at(i).sub(this.pivotLy).distanceTo(this.stars.cam.value) > this.dly * 3) return -1;
+    return GAL + i;
+  }
+  /** Radius on screen of whatever a label belongs to. */
+  px2(id: string): number {
+    return id[0] === 's' && id !== 'sun' && id !== 'saturn'
+      ? 0
+      : id[0] === 'x'
+        ? this.exo.px(id, this.camera.position, this.height / (2 * Math.tan((this.camera.fov * D2R) / 2)))
+        : (this.space.bodies.get(id)?.px ?? 0);
+  }
+  /** True when something nearer covers a point. */
+  hides(p: V3, self: string): boolean {
+    if (this.sysI >= GAL) return false;
+    if (!this.sysI) return this.solar.visible && this.space.hidden(this.camera.position, p, self);
+    const o = this.camera.position,
+      d = p.clone().sub(o),
+      L = d.length();
+    d.normalize();
+    for (let j = -1; j < this.exo.balls.length; j++) {
+      if (`x${j}` === self || !this.exo.group.visible) continue;
+      const m = this.exo.rel(j).sub(o),
+        t = m.dot(d),
+        R = this.exo.size(j);
+      if (t > 0 && t < L && m.lengthSq() - t * t < R * R) return true;
+    }
+    return false;
+  }
+  /** The planet, moon or spacecraft under a point. */
+  pick(x: number, y: number, r: number): string {
+    let best = '',
+      bd = 1e9;
+    for (const l of this.labels()) {
+      if (!l.id) continue;
+      const s = this.project(l.pos);
+      if (!s || this.hides(l.pos, l.id)) continue;
+      const d = Math.max(0, Math.hypot(s.x - x, s.y - y) - this.px2(l.id));
+      if (d < r && d < bd) {
+        bd = d;
+        best = l.id;
+      }
+    }
+    return best;
+  }
+}

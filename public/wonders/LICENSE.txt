@@ -1,0 +1,53 @@
+Pictures in pic/ and atlas.webp. Changes made to all of them: stars taken out, sky background removed, edges faded, cropped and scaled. Those under CC BY-SA stay under that licence.
+
+m42.webp  Orion Nebula: HG731GZ, CC BY 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+ic434.webp  Horsehead Nebula: Manuel Peitsch and Sun Shuwei, CC BY 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+m78.webp  Messier 78: Manuel Peitsch and Sun Shuwei, CC BY 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+m8.webp  Lagoon Nebula: Dylan O'Donnell, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+m20.webp  Trifid Nebula: Hewholooks, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+m16.webp  Eagle Nebula: Sun Gang, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+m17.webp  Omega Nebula: Dylan O'Donnell, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+etaCarinae.webp  Carina Nebula: Harel Boren, CC BY-SA 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n3603.webp  NGC 3603: ESO, La Silla Observatory, CC BY 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n6357.webp  Lobster Nebula: Dylan O'Donnell, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+n6334.webp  Cat’s Paw Nebula: Dylan O'Donnell, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+n2244.webp  Rosette Nebula: Keesscherer, CC BY-SA 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n2264.webp  Cone Nebula: Giuseppe Donatiello and Sun Shuwei, CC0, by way of Stellarium (nebulae/default, CREDITS.md)
+n7000.webp  North America Nebula: Adam Block, Steward Observatory, University of Arizona, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+ic1396.webp  Elephant’s Trunk Nebula: Giuseppe Donatiello, CC0, by way of Stellarium (nebulae/default, CREDITS.md)
+ic1805.webp  Heart Nebula: Giuseppe Donatiello and Sun Shuwei, CC0, by way of Stellarium (nebulae/default, CREDITS.md)
+ic1848.webp  Soul Nebula: Giuseppe Donatiello and Sun Shuwei, CC0, by way of Stellarium (nebulae/default, CREDITS.md)
+n281.webp  Pacman Nebula: Hewholooks, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n6888.webp  Crescent Nebula: Jschulman555, CC BY 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n1499.webp  California Nebula: Zhao Jingna, CC BY 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+ic405.webp  Flaming Star Nebula: Giuseppe Donatiello and Sun Shuwei, CC0, by way of Stellarium (nebulae/default, CREDITS.md)
+n7023.webp  Iris Nebula: NASA, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+sh2-155.webp  Cave Nebula: Keesscherer, CC BY-SA 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+ic2944.webp  Running Chicken Nebula: Dylan O'Donnell, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+ic5146.webp  Cocoon Nebula: Hewholooks, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n6302.webp  Butterfly Nebula: Adam Block, Mount Lemmon SkyCenter, University of Arizona, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n7009.webp  Saturn Nebula: ESO, J. Walsh, CC BY 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n6826.webp  Blinking Planetary: NASA, ESA, Hubble Heritage Team, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+n2440.webp  NGC 2440: Adam Block, Mount Lemmon SkyCenter, University of Arizona, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+abell39.webp  Abell 39: Adam Block, Mount Lemmon SkyCenter, University of Arizona, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n6960.webp  Veil Nebula: Jose Mtanous, public domain, by way of Stellarium (nebulae/default, CREDITS.md)
+ic443.webp  Jellyfish Nebula: Giuseppe Donatiello and Sun Shuwei, CC0, by way of Stellarium (nebulae/default, CREDITS.md)
+sh2-240.webp  Spaghetti Nebula: Rogelio Bernal Andreo, CC BY-SA 3.0, by way of Stellarium (nebulae/default, CREDITS.md)
+rcw86.webp  RCW 86: NOIRLab, NSF, AURA, T.A. Rector, CC BY 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+n2736.webp  Pencil Nebula: ESO, CC BY 4.0, by way of Stellarium (nebulae/default, CREDITS.md)
+helix.webp  Helix Nebula: NASA, STScI, NASA Image and Video Library, https://images.nasa.gov/details/PIA18164
+ring.webp  Ring Nebula: NASA, JPL-Caltech, ESA, Hubble Heritage Team, NASA Image and Video Library, https://images.nasa.gov/details/PIA14443
+catseye.webp  Cat’s Eye Nebula: NASA, ESA, HEIC, Hubble Heritage Team, NASA Image and Video Library, https://images.nasa.gov/details/GSFC_20171208_Archive_e002155
+southernring.webp  Southern Ring Nebula: NASA, ESA, CSA, STScI (Webb), NASA Image and Video Library, https://images.nasa.gov/details/southern_ring_nebula
+spiralplanetary.webp  Spiral Planetary Nebula: NASA, ESA, G. Bacon (STScI), NASA Image and Video Library, https://images.nasa.gov/details/GSFC_20171208_Archive_e001578
+bubble.webp  Bubble Nebula: NASA, ESA, Hubble Heritage Team, NASA Image and Video Library, https://images.nasa.gov/details/GSFC_20171208_Archive_e000383
+cliffs.webp  Cosmic Cliffs: NASA, ESA, CSA, STScI (Webb), NASA Image and Video Library, https://images.nasa.gov/details/carina_nebula
+crab.webp  Crab Nebula: NASA, ESA, JPL, Arizona State University, NASA Image and Video Library, https://images.nasa.gov/details/PIA03606
+casa.webp  Cassiopeia A: NASA, JPL-Caltech, STScI, CXC, SAO, NASA Image and Video Library, https://images.nasa.gov/details/PIA03519
+tycho.webp  Tycho’s Supernova: MPIA, NASA, Calar Alto Observatory, NASA Image and Video Library, https://images.nasa.gov/details/PIA11435
+kepler.webp  Kepler’s Supernova: NASA, ESA, Johns Hopkins University, NASA Image and Video Library, https://images.nasa.gov/details/PIA06907
+sn1987a.webp  Supernova 1987A: NASA, ESA, A. Angelich (NRAO, AUI, NSF), NASA Image and Video Library, https://images.nasa.gov/details/stsci-h-p1708c-m-2000x2000
+
+oldest.webp: map of the cosmic microwave background, ESA and the Planck Collaboration, NASA/JPL-Caltech, https://images.nasa.gov/details/PIA16873, redrawn on a grid of galactic longitude and latitude.
+web.json: DESI Data Release 1, DESI Collaboration et al. 2026, AJ 171, 285, CC BY 4.0, sampled by Cosmic Web Atlas (M. Karatum), redshifts turned into distances.
+wonders.json: open clusters, Unified Cluster Catalogue (Perren et al. 2023), and pulsars, ATNF Pulsar Catalogue (Manchester et al. 2005), both CC BY 4.0 by way of CelestiaContent; globular clusters, Local Volume Database (Andrew Pace), CC0.

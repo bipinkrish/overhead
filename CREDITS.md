@@ -1,0 +1,44 @@
+# Credits
+
+Overhead is built on work that other people share. The [MIT licence](LICENSE) covers this project's own code only; everything below keeps its own terms. Each folder in `public/` has a `LICENSE.txt` with the full list, file by file. The About panel shows the same credits.
+
+## Data
+
+| What | From | Terms |
+| --- | --- | --- |
+| Satellite orbits, owners, groups | [CelesTrak](https://celestrak.org), Dr T.S. Kelso | No licence stated; made freely available. See its [usage policy](https://celestrak.org/usage-policy.php) |
+| Spacecraft, moons, asteroids, close approaches | NASA/JPL [Horizons](https://ssd.jpl.nasa.gov/horizons/), Small-Body Database, [CNEOS](https://cneos.jpl.nasa.gov/ca/) | No licence stated; credit NASA/JPL |
+| Star distances and names | [HYG Database v4.1](https://www.astronexus.com/hyg), David Nash | CC BY-SA 4.0. Files made from it are too |
+| Planets of other stars | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu) | Asks for its [acknowledgement](https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html) |
+| Transit times, some star names | [Open Exoplanet Catalogue](https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue), Hanno Rein | MIT |
+| Galaxies | [OpenNGC](https://github.com/mattiaverga/OpenNGC), Mattia Verga | CC BY-SA 4.0. The file made from it is too |
+| Galaxy positions and distances | [2MASS Redshift Survey](https://doi.org/10.1088/0067-0049/199/2/26), [Cosmicflows-4](https://doi.org/10.3847/1538-4357/ac94d8) | Published catalogues |
+| Nearby dwarf galaxies, globular clusters | [Local Volume Database](https://github.com/apace7/local_volume_database), Andrew Pace | CC0 |
+| Open clusters, pulsars | [Unified Cluster Catalogue](https://ucc.ar), [ATNF Pulsar Catalogue](https://www.atnf.csiro.au/research/pulsar/psrcat/), by way of [Celestia](https://github.com/CelestiaProject/CelestiaContent) | CC BY 4.0 |
+| Places and sizes of the nebulae photographed for Stellarium | [Stellarium](https://github.com/Stellarium/stellarium)'s picture list | Measurements |
+| Distances of nebulae, record holders, largest structures | Wikipedia's lists, read in December 2026 | Facts |
+| The far web | [DESI Data Release 1](https://data.desi.lbl.gov/doc/releases/dr1/), by way of [Cosmic Web Atlas](https://github.com/pandakingpunc/cosmic-web-atlas) | CC BY 4.0 |
+| Constellation figures | [d3-celestial](https://github.com/ofrohn/d3-celestial), Olaf Frohn | BSD 3-Clause |
+| Borders and cities | [Natural Earth](https://www.naturalearthdata.com), India point of view | Public domain |
+| Landing places | NASA NSSDCA, HiRISE and PDS; [Wikipedia](https://en.wikipedia.org/wiki/List_of_landings_on_extraterrestrial_bodies) for Venus and part of Mars | Facts |
+| Milky Way's arms, its black hole | Reid et al. 2019; GRAVITY Collaboration, Gillessen et al. 2017, Event Horizon Telescope 2022 | Published results |
+
+This research has made use of the NASA Exoplanet Archive, which is operated by the California Institute of Technology, under contract with the National Aeronautics and Space Administration under the Exoplanet Exploration Program. It used data obtained with the Dark Energy Spectroscopic Instrument (DESI), whose construction and operations are managed by the Lawrence Berkeley National Laboratory.
+
+## Pictures and models
+
+| What | From | Terms |
+| --- | --- | --- |
+| Earth, Sun, Moon and planet maps | [Solar System Scope](https://www.solarsystemscope.com/textures/) | CC BY 4.0 |
+| Yesterday's Earth | [NASA GIBS](https://www.earthdata.nasa.gov/gibs), part of ESDIS | Free to use, credit NASA |
+| Moons and dwarf planets | NASA's Cassini, New Horizons, Voyager and Dawn teams; Celestia; Stellarium | NASA, CC BY or CC BY-SA. See [`public/tex/LICENSE.txt`](public/tex/LICENSE.txt) |
+| The sky | [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), Yale Bright Star Catalogue | Free to use, credit NASA |
+| Nebulae and supernovas | [NASA Image and Video Library](https://images.nasa.gov); photographers by way of [Stellarium](https://stellarium.org) | Named one by one in [`public/wonders/LICENSE.txt`](public/wonders/LICENSE.txt) |
+| Galaxy photographs | Photographers by way of Stellarium | Named one by one in [`photos.json`](public/galaxies/map/photos.json) |
+| Spacecraft models | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources), simplified | Free of copyright |
+
+NASA does not endorse this project.
+
+## Software and type
+
+[three.js](https://threejs.org), [satellite.js](https://github.com/shashwatak/satellite-js) and [Astronomy Engine](https://github.com/cosinekitty/astronomy), MIT. [Anek](https://github.com/EkType/Anek) by Ek Type, SIL Open Font License 1.1. Their texts are in [`public/LICENSES.txt`](public/LICENSES.txt).

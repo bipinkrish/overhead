@@ -1,0 +1,348 @@
+/** Search and sharing. */
+import { KIND } from './wonders.ts';
+import { HOSTS, findMissions } from './missions.ts';
+import { title } from './paths.ts';
+import { $, esc, glyph, icon, num } from './dom.ts';
+import {
+  app,
+  openFigure,
+  openGalaxy,
+  openSight,
+  openStar,
+  toHole,
+  toMilkyWay,
+  select,
+  setCountry,
+  setPlace,
+  toDeep,
+  toast,
+} from './app.ts';
+import { BODIES } from './bodies.ts';
+import { PURPOSES, type Sat } from './catalog.ts';
+import { state } from './state.ts';
+import { lyLong } from './panel.ts';
+
+let back: HTMLElement | null = null;
+export const hold = () => {
+  back = document.activeElement as HTMLElement;
+};
+export const release = () => {
+  back?.isConnected ? back.focus() : $('gl').focus({ preventScroll: true });
+  back = null;
+};
+
+// ---------- search ----------
+type Hit = { h: string; go: () => void };
+let hits: Hit[] = [],
+  cur = 0,
+  mode: 'all' | 'country' | 'city' = 'all',
+  after: (() => void) | null = null;
+const plain = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+export function openSearch(m: typeof mode = 'all', then?: () => void): void {
+  if (m === 'all') void app.visits.load().catch(() => {});
+  mode = m;
+  after = then ?? null;
+  hold();
+  const s = $('search'),
+    ph =
+      m === 'country' ? 'Choose a country' : m === 'city' ? 'Search for your city' : 'Satellite, country, planet, star or galaxy';
+  s.innerHTML = `<div class="box"><div style="position:relative"><input id="q" type="text" role="combobox" aria-expanded="true" aria-controls="hits" aria-autocomplete="list" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="${ph}" aria-label="${ph}"><button class="x" type="button" id="qx" aria-label="Close search" style="position:absolute;right:8px;top:7px;float:none">${icon('x')}</button></div><div id="hits" role="listbox" aria-label="Results"></div></div>`;
+  s.hidden = false;
+  const q = $<HTMLInputElement>('q');
+  q.focus();
+  q.addEventListener('input', find);
+  $('qx').onclick = closeSearch;
+  if (m === 'all' && !app.gal.ready)
+    void app.gal
+      .load()
+      .then(() => {
+        if (!s.hidden && mode === 'all') find();
+      })
+      .catch(() => {});
+  if (m === 'all' && !app.won.ready)
+    void app.won
+      .load()
+      .then(() => {
+        if (!s.hidden && mode === 'all') find();
+      })
+      .catch(() => {});
+  if (m === 'all' && !app.stars.ready)
+    void app.stars
+      .load()
+      .then(() => {
+        if (!s.hidden && mode === 'all') find();
+      })
+      .catch(() => {});
+  s.onclick = (e) => {
+    if (e.target === s) closeSearch();
+  };
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      mark((cur + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (hits[cur]) run(cur);
+    } else if (e.key === 'Tab') e.preventDefault();
+  });
+  $('hits').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('[data-i]') as HTMLElement | null;
+    if (b) run(+b.dataset.i!);
+  });
+  $('hits').addEventListener('pointermove', (e) => {
+    const b = (e.target as HTMLElement).closest('[data-i]') as HTMLElement | null;
+    if (b && +b.dataset.i! !== cur) mark(+b.dataset.i!, false);
+  });
+  find();
+}
+export function closeSearch(): void {
+  $('search').hidden = true;
+  $('search').innerHTML = '';
+  release();
+}
+const run = (i: number) => {
+  const h = hits[i],
+    a = after;
+  closeSearch();
+  h.go();
+  a?.();
+};
+function mark(i: number, scroll = true): void {
+  cur = i;
+  document.querySelectorAll('#hits [data-i]').forEach((b) => {
+    const on = +(b as HTMLElement).dataset.i! === i;
+    b.setAttribute('aria-selected', String(on));
+    if (on) {
+      if (scroll) b.scrollIntoView({ block: 'nearest' });
+      $('q').setAttribute('aria-activedescendant', b.id);
+    }
+  });
+}
+function find(): void {
+  const q = plain($<HTMLInputElement>('q').value.trim());
+  hits = [];
+  let html = '';
+  const sec = (t: string, list: Hit[]) => {
+    if (!list.length) return;
+    html += mode === 'all' ? `<h3>${t}</h3>` : '';
+    for (const h of list) {
+      html += `<button class="hit" type="button" role="option" tabindex="-1" id="h${hits.length}" data-i="${hits.length}" aria-selected="false">${h.h}</button>`;
+      hits.push(h);
+    }
+  };
+  const rank = (n: string) => (n.startsWith(q) ? 0 : n.includes(' ' + q) ? 1 : 2);
+  if (mode !== 'city') {
+    const c = app.countries
+      .filter((k) => plain(k.name).includes(q))
+      .sort((a, b) => rank(plain(a.name)) - rank(plain(b.name)) || a.name.localeCompare(b.name))
+      .slice(0, mode === 'country' ? 300 : q ? 4 : 0);
+    sec(
+      'Countries',
+      c.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em></em>`, go: () => setCountry(k.a3) })),
+    );
+  }
+  if (mode === 'all' && q) {
+    const b = [
+      ...BODIES.map((k) => ({ id: k.id, name: k.name, t: k.kind === 'moon' ? 'moon' : k.kind === 'star' ? 'star' : 'world' })),
+      ...(app.space?.ready
+        ? app.space.craft
+        : [
+            { id: 'voyager-1', name: 'Voyager 1' },
+            { id: 'voyager-2', name: 'Voyager 2' },
+            { id: 'new-horizons', name: 'New Horizons' },
+            { id: 'webb', name: 'James Webb' },
+            { id: 'juno', name: 'Juno' },
+            { id: 'juice', name: 'JUICE' },
+            { id: 'parker-solar-probe', name: 'Parker Solar Probe' },
+            { id: 'europa-clipper', name: 'Europa Clipper' },
+            { id: 'pioneer-10', name: 'Pioneer 10' },
+            { id: 'pioneer-11', name: 'Pioneer 11' },
+          ]
+      ).map((k) => ({ id: k.id, name: k.name, t: 'spacecraft', a: (k as { agency?: string }).agency })),
+    ]
+      .filter((k) => plain(k.name).includes(q) || (q.length > 2 && plain(String((k as { a?: string }).a ?? '')).includes(q)))
+      .slice(0, 5);
+    sec(
+      'Solar System',
+      b.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em>${k.t}</em>`, go: () => void toDeep(k.id) })),
+    );
+  }
+  if (mode === 'all' && q.length > 1) {
+    const v = app.visits,
+      any = ['asteroids passing close to the earth', 'close asteroids', 'near earth asteroids', 'neo'].some(
+        (k) => k.startsWith(q) || (q.length > 3 && k.includes(q)),
+      ),
+      lists = BODIES.filter((b) => HOSTS.has(b.id)).map(
+        (b) =>
+          [
+            `sites:${b.id}`,
+            b.id === 'sun' ? 'Craft watching the Sun' : `${b.name} missions`,
+            [
+              `${b.name.toLowerCase()} missions`,
+              `${b.name.toLowerCase()} landings`,
+              `missions to ${b.name.toLowerCase()}`,
+              'landing sites',
+              ...(b.id === 'moon' ? ['lunar missions'] : []),
+            ],
+          ] as const,
+      );
+    sec('Missions', [
+      ...findMissions(q, plain, 9).map((m) => ({
+        h: `<i></i><span>${esc(m.n)}</span><em>${BODIES.find((b) => b.id === m.at)!.name}, ${m.when.slice(0, 4)}</em>`,
+        go: () => void toDeep(m.id),
+      })),
+      ...lists
+        .filter((l) => l[2].some((k) => k.startsWith(q) || (q.length > 3 && k.includes(q))))
+        .map((l) => ({ h: `<i></i><span>${l[1]}</span><em>list</em>`, go: () => void toDeep(l[0]) })),
+    ]);
+    sec('Asteroids', [
+      ...(any
+        ? [{ h: '<i></i><span>Asteroids passing close to the Earth</span><em>list</em>', go: () => void toDeep('passes') }]
+        : []),
+      ...v.list
+        .filter((p) => plain(p.n).includes(q))
+        .slice(0, 5)
+        .map((p) => ({
+          h: `<i></i><span>${esc(title(p).name)}</span><em>${new Date(v.when(p)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</em>`,
+          go: () => void toDeep(`near:${p.id}`),
+        })),
+    ]);
+  }
+  const starSec = () => {
+    if (!(mode === 'all' && q.length > 1 && app.stars.ready)) return;
+    const S = app.stars,
+      f = S.figures
+        .map((x, j) => ({ x, j }))
+        .filter(({ x }) => plain(x.name).startsWith(q))
+        .slice(0, 2);
+    sec('Stars', [
+      ...S.find(q, plain, 5).map((k) => ({
+        h: `<i></i><span>${esc(k.name)}${k.s && plain(k.name).indexOf(q) < 0 ? ` <em>${esc(k.sub)}</em>` : ''}</span><em>${k.s ? `${k.s.p.length} planet${k.s.p.length > 1 ? 's' : ''}, ` : ''}${num(S.ly(k.i), S.ly(k.i) < 100 ? 1 : 0)} ly</em>`,
+        go: () => void openStar(k.i),
+      })),
+      ...f.map(({ x, j }) => ({ h: `<i></i><span>${esc(x.name)}</span><em>constellation</em>`, go: () => void openFigure(j) })),
+    ]);
+  };
+  const galSec = () => {
+    if (!(mode === 'all' && q.length > 1)) return;
+    const own = [
+      { t: ['milky way', 'galaxy', 'our galaxy'], n: 'Milky Way', e: 'our galaxy', go: () => void toMilkyWay() },
+      {
+        t: [
+          'sagittarius a*',
+          'sagittarius a',
+          'sgr a',
+          'black hole',
+          'galactic centre',
+          'galactic center',
+          'centre of the milky way',
+        ],
+        n: 'Sagittarius A*',
+        e: 'black hole',
+        go: () => void toHole(),
+      },
+    ].filter((x) => x.t.some((k) => k.startsWith(q) || (q.length > 3 && k.includes(q))));
+    sec('Galaxies', [
+      ...own.map((x) => ({ h: `<i></i><span>${x.n}</span><em>${x.e}</em>`, go: x.go })),
+      ...(app.gal.ready
+        ? app.gal
+            .find(q, plain, 5)
+            .map((g) => ({
+              h: `<i></i><span>${esc(app.gal.name(g.i))}${app.gal.name(g.i) !== g.n ? ` <em>${esc(g.n)}</em>` : ''}</span><em>${lyLong(app.gal.ly(g.i), 'ly')}</em>`,
+              go: () => void openGalaxy(g.i),
+            }))
+        : []),
+    ]);
+  };
+  if (mode === 'all' && q.length > 1 && app.won.ready)
+    sec(
+      'Nebulae, clusters and more',
+      app.won
+        .find(q, plain, 6)
+        .map((s) => ({
+          h: `<i></i><span>${esc(s.n)}${s.a ? ` <em>${esc(s.a)}</em>` : ''}</span><em>${esc(KIND[s.k].toLowerCase())}</em>`,
+          go: () => void openSight(app.won.list.indexOf(s)),
+        })),
+    );
+  // Whichever has something actually called that comes first: "andromeda" means the galaxy, "sirius" the star.
+  const named = (n?: string) => !!n && plain(n).startsWith(q),
+    g0 = q.length > 1 && app.gal.ready ? app.gal.find(q, plain, 1)[0] : undefined,
+    s0 = q.length > 1 && app.stars.ready ? app.stars.find(q, plain, 1)[0] : undefined;
+  if (named(g0 && app.gal.name(g0.i)) && !named(s0?.name)) {
+    galSec();
+    starSec();
+  } else {
+    starSec();
+    galSec();
+  }
+  if (mode === 'city' || (mode === 'all' && q.length > 1)) {
+    const c = app.cities.filter((k) => plain(k[0]).startsWith(q)).slice(0, mode === 'city' ? 40 : 4);
+    sec(
+      'Cities',
+      c.map((k) => ({
+        h: `<i></i><span>${esc(k[0])}</span><em>${esc([k[1] !== k[0] ? k[1] : '', k[2]].filter(Boolean).join(', '))}</em>`,
+        go: () => {
+          const p = { lat: k[3], lon: k[4], name: k[0] };
+          if (after) {
+            state.place = p;
+            app.globe.place = p;
+          } else setPlace(p);
+        },
+      })),
+    );
+  }
+  if (mode === 'all') {
+    const out: [number, Sat][] = [];
+    if (q)
+      for (const s of app.sats) {
+        if (app.dead[s.i]) continue;
+        const k = s.key.indexOf(q);
+        if (k < 0) continue;
+        const id = String(s.id),
+          n = s.name.toLowerCase();
+        out.push([
+          id === q || n === q ? 0 : n.startsWith(q) ? 1 : id.startsWith(q) || s.cospar.toLowerCase().startsWith(q) ? 2 : 3,
+          s,
+        ]);
+      }
+    out.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length || a[1].id - b[1].id);
+    const list = q
+      ? out.slice(0, 30).map((o) => o[1])
+      : [25544, 20580, 48274, 39634, 40697].map((i) => app.byId.get(i)).filter((s): s is Sat => !!s);
+    sec(
+      q ? `Satellites${out.length > 30 ? `, first 30 of ${num(out.length)}` : ''}` : 'Well known',
+      list.map((s) => ({
+        h: `${glyph(s.purpose, PURPOSES[s.purpose].color)}<span>${esc(s.name)}</span><em>${s.id}, ${esc(s.cospar)}</em>`,
+        go: () => select(s.i),
+      })),
+    );
+  }
+  $('hits').innerHTML =
+    html ||
+    `<p class="note" style="padding:4px 14px 10px">${q ? `Nothing matches “${esc($<HTMLInputElement>('q').value.trim())}”. Try a name, a NORAD ID such as 25544, a star such as Sirius, or a galaxy such as Andromeda.` : 'Start typing.'}</p>`;
+  mark(0);
+}
+
+// ---------- share ----------
+/** On a phone its own share sheet, elsewhere a copied link. */
+export async function share(): Promise<void> {
+  const url = location.href;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ title: 'Overhead', url });
+      return;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Link copied. It opens this exact view.');
+  } catch {
+    toast('Copying is blocked here. Copy the address from your browser instead.');
+  }
+}

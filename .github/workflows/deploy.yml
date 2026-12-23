@@ -1,0 +1,45 @@
+name: Fetch data and deploy
+# Fetches the newest data, builds the site with it and puts it on GitHub Pages. Nothing is committed: the repository holds the code only,
+# and the site itself holds the last copy of the data. Each run starts from that copy, so a source that says no never leaves a gap.
+on:
+  schedule:
+    - cron: '23 */6 * * *' # orbits every time, the rest when it is old enough: see scripts/refresh.mjs
+  push: { branches: [main] } # new code goes out with the data the site already has
+  workflow_dispatch:
+permissions: {}
+concurrency: { group: site, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, pages: read }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: npm ci
+      - run: npm test
+      - run: pip install -q numpy opencv-python-headless
+      - name: Fetch the data
+        env:
+          SITE: ${{ steps.pages.outputs.base_url }}
+          ONLY: ${{ github.event_name == 'push' && '--only-missing' || '' }}
+        run: npm run data -- --from="$SITE" $ONLY
+      - run: npm run build # the site, and the open data API at /api/v1
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.page.outputs.page_url }}' }
+    steps:
+      - id: page
+        uses: actions/deploy-pages@v5

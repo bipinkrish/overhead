@@ -1,0 +1,131 @@
+/** Text that sits on the scene: planets, moons, constellations, compass points and the chosen satellite. */
+import * as THREE from 'three';
+import { $ } from './dom.ts';
+import { app, current } from './app.ts';
+import { D2R, up } from './astro.ts';
+import { world } from './globe.ts';
+import { state } from './state.ts';
+interface T {
+  text: string;
+  x: number;
+  y: number;
+  cls: string;
+  rank: number;
+  dy: number;
+}
+/** All the words that sit on the scene, on or off together. What they belong to can still be tapped. */
+export const words = { on: true };
+const pool: HTMLSpanElement[] = [],
+  size = new Map<string, number>();
+let last = 0;
+const width = (t: string, big: boolean) => {
+  const k = t + big;
+  let w = size.get(k);
+  if (!w) size.set(k, (w = t.length * (big ? 8 : 7) + 16));
+  return w;
+};
+export function labels(now: number): void {
+  if (now - last < 30) return;
+  last = now;
+  const box = $('labels');
+  if (box.hidden === words.on) box.hidden = !words.on;
+  if (!words.on) return;
+  const bare = document.body.dataset.hud === 'off';
+  const out: T[] = [],
+    g = app.globe,
+    c = app.cosmos,
+    sp = app.space,
+    W = innerWidth,
+    H = innerHeight,
+    cam = c.camera.position,
+    sky = g.mode === 'sky' && !!state.place;
+  const o = g.camera.position;
+  let U = new THREE.Vector3();
+  if (sky) {
+    const u = up(state.place!.lat, state.place!.lon),
+      lo = state.place!.lon * D2R;
+    U.set(u[0], u[2], -u[1]);
+    const E = new THREE.Vector3(-Math.sin(lo), 0, -Math.cos(lo)),
+      N = new THREE.Vector3().crossVectors(U, E);
+    for (const [t, a] of [
+      ['North', 0],
+      ['East', 90],
+      ['South', 180],
+      ['West', 270],
+    ] as const) {
+      const s = g.project(
+        o
+          .clone()
+          .addScaledVector(N, Math.cos(a * D2R))
+          .addScaledVector(E, Math.sin(a * D2R))
+          .addScaledVector(U, 0.012),
+      );
+      if (s) out.push({ text: t, x: s.x, y: s.y, cls: 'card', rank: 300, dy: 14 });
+    }
+    const p = [0, 0, 0];
+    [...current.b, ...current.a.filter((r) => r.s.bright).slice(0, 8)].slice(0, 12).forEach((r, i) => {
+      if (!g.at(r.s.i, state.time, p)) return;
+      const s = g.project(world(p));
+      if (s) out.push({ text: r.s.name, x: s.x, y: s.y, cls: 'sat', rank: 200 - i, dy: 13 });
+    });
+  } else if (state.selected >= 0 && g.mode === 'orbit' && state.view === 'earth') {
+    const s = g.project(world(g.satPos));
+    if (s) out.push({ text: app.sats[state.selected].name, x: s.x, y: s.y, cls: 'big', rank: 400, dy: 26 });
+  }
+  U = U.applyQuaternion(g.root.quaternion);
+  const st = app.stars,
+    conOn = !!c.sky && (c.sky.lineAlpha > 0.02 || (st.stage > 0.5 && sp.showCon && !c.sysI && c.lightYears < 3));
+  for (const q of c.shellLabels()) {
+    const s = c.project(q.pos);
+    if (s) out.push({ text: q.text, x: s.x, y: s.y, cls: 'shell', rank: 60, dy: 0 });
+  }
+  for (const l of c.labels()) {
+    if (sky && l.pos.clone().sub(cam).normalize().dot(U) < 0.02) continue;
+    const s = c.project(l.pos);
+    if (!s || c.hides(l.pos, l.id)) continue;
+    const r = l.cls === 'craft' ? 0 : Math.min(400, c.px2(l.id));
+    if (r > H * 0.16) continue;
+    out.push({ text: l.text, x: s.x, y: s.y, cls: l.cls, rank: l.rank, dy: r + 13 + (l.dy ?? 0) });
+  }
+  if (conOn && c.sky) {
+    const p = new THREE.Vector3();
+    for (const l of c.sky.labels) {
+      p.copy(l.dir).applyEuler(c.sky.group.rotation);
+      if (sky && p.dot(U) < 0.06) continue;
+      p.multiplyScalar(c.away).add(cam);
+      if (c.hides(p, '')) continue;
+      const s = c.project(p);
+      if (s) out.push({ text: l.name, x: s.x, y: s.y, cls: 'con', rank: 10 - l.rank, dy: 0 });
+    }
+  }
+  out.sort((a, b) => b.rank - a.rank);
+  const used: [number, number, number, number][] = [];
+  let n = 0;
+  const tb = $('tools').getBoundingClientRect(),
+    panel = W > 760 && !bare ? $('panel').getBoundingClientRect() : null,
+    lim = bare ? H - 24 : W > 760 ? H - 84 : $('panel').getBoundingClientRect().top - 62;
+  for (const t of out) {
+    const w = width(t.text, t.cls === 'big'),
+      x = t.x - w / 2,
+      y = t.y + t.dy - 9;
+    if (x < 4 || x + w > W - 4 || y < 58 || y > lim) continue;
+    if (panel && x < panel.right + 12 && y > 70) continue;
+    if (W > 760 && !bare && x + w > W - 128 && Math.abs(y - H / 2) < 180) continue;
+    if (!bare && x < tb.right && x + w > tb.left && y < tb.bottom && y + 18 > tb.top) continue;
+    if (used.some((u) => x < u[2] && x + w > u[0] && y < u[3] && y + 18 > u[1])) continue;
+    used.push([x - 4, y - 2, x + w + 4, y + 20]);
+    let e = pool[n];
+    if (!e) {
+      e = document.createElement('span');
+      $('labels').append(e);
+      pool.push(e);
+    }
+    if (e.textContent !== t.text) e.textContent = t.text;
+    if (e.className !== t.cls) e.className = t.cls;
+    e.style.transform = `translate(${t.x.toFixed(1)}px,${y.toFixed(1)}px) translateX(-50%)`;
+    e.style.opacity = '1';
+    n++;
+    if (n > 70) break;
+  }
+  for (let i = n; i < pool.length; i++) pool[i].style.opacity = '0';
+}

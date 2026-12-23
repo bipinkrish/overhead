@@ -1,0 +1,2 @@
+Spacecraft models: NASA 3D Resources, https://github.com/nasa/NASA-3D-Resources, free of copyright. Simplified for the web. NASA does not endorse this site.
+NASA image and media guidelines: https://www.nasa.gov/nasa-brand-center/images-and-media/

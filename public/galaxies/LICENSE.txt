@@ -1,0 +1,8 @@
+galaxies.json is made from OpenNGC (https://github.com/mattiaverga/OpenNGC, Mattia Verga, CC BY-SA 4.0) with positions and distances from the
+2MASS Redshift Survey (Huchra et al. 2012), Cosmicflows-4 (Tully et al. 2023) and the Local Volume Database (Andrew Pace, CC0).
+It is shared under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+
+map/photos.json names the photographer and licence of every photograph in map/. Each was changed: foreground stars and sky removed, turned face-on.
+Those under CC BY-SA keep that licence. Copies reached here through Stellarium (https://stellarium.org).
+
+The other pictures in map/ (mw, m31, sa, sb, sc, sbb, sbc, s0, irr, atlas) were painted for this project.

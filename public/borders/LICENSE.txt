@@ -1,0 +1,1 @@
+world-ind.json and cities.json: Natural Earth, https://www.naturalearthdata.com, public domain. Boundaries follow its India point of view. Simplified and packed as TopoJSON.

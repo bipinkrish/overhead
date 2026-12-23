@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="96" height="96" role="img" aria-label="Overhead">
+  <rect width="32" height="32" rx="7" fill="#04070f"/>
+  <path d="M5 22a11 11 0 0 1 22 0" fill="none" stroke="#8fbcff" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="21" cy="8" r="2.6" fill="#fff"/>
+</svg>

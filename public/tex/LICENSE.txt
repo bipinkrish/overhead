@@ -1,0 +1,28 @@
+Maps of planets, moons and the sky, and where each came from. All were resized. Parts of a world that no spacecraft has seen are filled with a plain tone.
+
+Solar System Scope, https://www.solarsystemscope.com/textures/, CC BY 4.0
+  sun, mercury, venus_atmosphere, mars, jupiter, saturn, saturn-ring, uranus, neptune, moon,
+  earth-day, earth-day-8k, earth-lights-8k, earth-clouds, earth-clouds-8k, earth-normal
+
+NASA, no copyright. Credit as given. The false colours of these maps were calmed towards what an eye would see.
+  mimas, enceladus, tethys, dione, rhea, iapetus   NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute (PIA18437, PIA18435, PIA18439, PIA18434, PIA18438, PIA18436)
+  titan      NASA/JPL-Caltech/Space Science Institute (PIA19658)
+  triton     NASA/JPL-Caltech/Lunar and Planetary Institute (PIA18668)
+  pluto      NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute (PIA11707)
+  charon     NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute (PIA19866)
+  ceres      NASA/JPL-Caltech/UCLA/MPS/DLR/IDA (PIA20354)
+  phobos, deimos, umbriel   NASA 3D Resources
+  earth-pack NASA Blue Marble and Black Marble, with a land mask from Natural Earth
+  milkyway, milkyway-4k, milkyway-8k   NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020, https://svs.gsfc.nasa.gov/4851; bright stars removed
+
+By way of Celestia, https://github.com/CelestiaProject/CelestiaContent. Contrast raised.
+  io         ItzImcool; NASA/JPL-Caltech/ASI/USGS; NASA/JPL/SwRI/MSSS, Gerald Eichstädt, Jason Perry, John Rogers; AstroChara. CC BY 4.0
+  ganymede   Askaniy Anpilogov; NASA/JPL-Caltech/ASI/USGS; NASA/JPL-Caltech, Björn Jónsson; NASA/JPL-Caltech/SwRI/MSSS, Brian Swift. CC BY 3.0
+  ariel, miranda, titania, oberon   ItzImcool; Paul Schenk; NASA/JPL, Ted Stryk. CC BY-SA 4.0, and so are these files
+
+By way of Stellarium, https://github.com/Stellarium/stellarium
+  europa     Oleg Pluton, CC BY 4.0, sharpened with NASA 3D Resources
+  vesta      Oleg Pluton, CC BY 4.0, sharpened with NASA/JPL-Caltech/UCLA/MPS/DLR/IDA (PIA14703)
+  callisto   John van Vliet from PDS data, changed by RVS, CC BY-SA, sharpened with NASA 3D Resources. This file is CC BY-SA too
+
+Licences: https://creativecommons.org/licenses/by/3.0/  https://creativecommons.org/licenses/by/4.0/  https://creativecommons.org/licenses/by-sa/4.0/
