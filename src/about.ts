@@ -17,6 +17,10 @@ const credits = (): [string, string][] => [
     ': Hubble, Webb, Spitzer and Chandra pictures of nebulae and supernovas, and the Planck map of the oldest light (ESA, NASA, JPL-Caltech). Each page names who made its picture',
   ],
   [
+    a('https://esahubble.org/images/heic2608a/', 'ESA/Hubble'),
+    ': the close-up of the Trifid Nebula (NASA, ESA, STScI, J. DePasquale), CC BY 4.0',
+  ],
+  [
     a('https://github.com/Stellarium/stellarium', 'Stellarium'),
     ': other nebula pictures, each credited with its licence on its own page, and sizes',
   ],

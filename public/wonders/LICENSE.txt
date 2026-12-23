@@ -42,6 +42,7 @@ southernring.webp  Southern Ring Nebula: NASA, ESA, CSA, STScI (Webb), NASA Imag
 spiralplanetary.webp  Spiral Planetary Nebula: NASA, ESA, G. Bacon (STScI), NASA Image and Video Library, https://images.nasa.gov/details/GSFC_20171208_Archive_e001578
 bubble.webp  Bubble Nebula: NASA, ESA, Hubble Heritage Team, NASA Image and Video Library, https://images.nasa.gov/details/GSFC_20171208_Archive_e000383
 cliffs.webp  Cosmic Cliffs: NASA, ESA, CSA, STScI (Webb), NASA Image and Video Library, https://images.nasa.gov/details/carina_nebula
+sealemon.webp  Cosmic Sea Lemon: NASA, ESA, STScI, image processing J. DePasquale (STScI), CC BY 4.0, ESA/Hubble, https://esahubble.org/images/heic2608a/
 crab.webp  Crab Nebula: NASA, ESA, JPL, Arizona State University, NASA Image and Video Library, https://images.nasa.gov/details/PIA03606
 casa.webp  Cassiopeia A: NASA, JPL-Caltech, STScI, CXC, SAO, NASA Image and Video Library, https://images.nasa.gov/details/PIA03519
 tycho.webp  Tycho’s Supernova: MPIA, NASA, Calar Alto Observatory, NASA Image and Video Library, https://images.nasa.gov/details/PIA11435

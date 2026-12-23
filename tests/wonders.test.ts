@@ -45,9 +45,20 @@ test('the far web unpacks and stays inside the oldest light', () => {
   for (let i = 0; i < 30000; i += 3) m = Math.max(m, Math.hypot(...[0, 1, 2].map((k) => ((q[i + k] / 65535) * 2 - 1) * w.R)));
   assert.ok(m > 10 && m < 45.1);
 });
+test('a closer look lies inside the nebula it is part of', () => {
+  const parts = R.filter((r) => r.part);
+  assert.ok(parts.length);
+  for (const r of parts) {
+    const p = by(r.part),
+      off = Math.hypot((r.ra - p.ra) * Math.cos((p.de * Math.PI) / 180), r.de - p.de) * (Math.PI / 180) * p.ly;
+    assert.equal(r.ly, p.ly, r.id);
+    assert.ok(off + r.r < p.r, `${r.id} reaches ${off + r.r} of ${p.r} light-years`);
+  }
+});
 test('nebula sizes agree with published ones', () => {
   const width = (i: string, part: number) => 2 * by(i).r * part;
   near(width('bubble', 0.67), 7, 0.08);
   near(width('helix', 25 / 28), 5, 0.1);
+  near((Math.atan(by('sealemon').r / by('sealemon').ly) * 2 * 180 * 60) / Math.PI, 2.6, 0.01);
   near((Math.atan(by('orion').r / by('orion').ly) * 360) / Math.PI, 3.22, 0.02);
 });

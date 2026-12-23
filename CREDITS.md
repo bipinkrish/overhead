@@ -33,7 +33,7 @@ This research has made use of the NASA Exoplanet Archive, which is operated by t
 | Yesterday's Earth | [NASA GIBS](https://www.earthdata.nasa.gov/gibs), part of ESDIS | Free to use, credit NASA |
 | Moons and dwarf planets | NASA's Cassini, New Horizons, Voyager and Dawn teams; Celestia; Stellarium | NASA, CC BY or CC BY-SA. See [`public/tex/LICENSE.txt`](public/tex/LICENSE.txt) |
 | The sky | [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), Yale Bright Star Catalogue | Free to use, credit NASA |
-| Nebulae and supernovas | [NASA Image and Video Library](https://images.nasa.gov); photographers by way of [Stellarium](https://stellarium.org) | Named one by one in [`public/wonders/LICENSE.txt`](public/wonders/LICENSE.txt) |
+| Nebulae and supernovas | [NASA Image and Video Library](https://images.nasa.gov); [ESA/Hubble](https://esahubble.org); photographers by way of [Stellarium](https://stellarium.org) | Named one by one in [`public/wonders/LICENSE.txt`](public/wonders/LICENSE.txt) |
 | Galaxy photographs | Photographers by way of Stellarium | Named one by one in [`photos.json`](public/galaxies/map/photos.json) |
 | Spacecraft models | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources), simplified | Free of copyright |
 

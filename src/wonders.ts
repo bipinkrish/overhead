@@ -28,6 +28,10 @@ export interface Site {
   pic?: string;
   e?: number;
   cell?: number;
+  /** A closer look at part of another nebula, which already shows this place from afar. */
+  part?: string;
+  /** Degrees from north, towards west, to the top of the published photograph. The picture itself is stored with north up. */
+  tilt?: number;
   who?: string;
   lic?: string;
   st?: number[][];
@@ -271,7 +275,7 @@ export class Wonders {
     this.pos = this.list.map((s) => dirEq(s.ra, s.de).multiplyScalar(s.ly));
     at.generateMipmaps = true;
     at.minFilter = THREE.LinearMipmapLinearFilter;
-    const neb = this.list.map((s, i) => ({ s, i })).filter(({ s }) => 'csx'.includes(s.k)),
+    const neb = this.list.map((s, i) => ({ s, i })).filter(({ s }) => 'csx'.includes(s.k) && !s.part),
       n = neb.length,
       p = new Float32Array(n * 3),
       e = new Float32Array(n * 4),
@@ -459,6 +463,7 @@ export class Wonders {
     const s = this.list[i];
     if (this.shaped(s)) return AXIS.clone().multiplyScalar(GN.dot(AXIS) < 0 ? -1 : 1);
     return this.axes(i)[1]
+      .applyAxisAngle(this.axes(i)[2], (s.tilt ?? 0) * (Math.PI / 180))
       .lerp(GN, smooth(Math.log(9), Math.log(80), Math.log(Math.max(1e-6, dly / this.unit(i)))))
       .normalize();
   }

@@ -943,6 +943,7 @@ const wide2 = (km: number) =>
 function sight(i: number): void {
   const s = app.won.list[i],
     far = s.z !== undefined,
+    kin = app.won.list.filter((x) => x.part === s.id || x.id === s.part),
     big = s.k === 'w' || s.k === 'v',
     back = s.ly < 2.5e5 ? backStars('sights', 'Nebulae and more') : backStars('galaxies', 'Galaxies'),
     row = (a: string, b: string) => `<dt>${a}</dt><dd>${b}</dd>`;
@@ -987,7 +988,7 @@ function sight(i: number): void {
   swap(
     `${back}<h1 class="name">${esc(s.n)}</h1><p class="sub">${esc(s.k === 'e' && s.id === 'earendel' ? 'Star' : s.k === 'e' ? 'Galaxy' : s.id.endsWith('wall') || s.id === 'hercbor' ? 'Wall of galaxies' : s.id === 'hugelqg' ? 'Group of quasars' : s.id === 'giantarc' ? 'Arc of galaxies' : KIND[s.k as SiteKind])}${s.a ? `, also ${esc(s.a)}` : ''}</p>
   <div class="now"><div><b>${lyLong(s.ly, '')}</b>light-years from us${far ? ' today' : ''}</div><div><b>${lyLong(far ? s.back! : s.ly, '')}</b>years ago, ${far ? 'its light set out' : 'the light we see now left it'}</div></div>
-  <div class="scroll"><p style="margin:12px 0 4px">${esc(s.t)}</p><dl>${d}</dl><p class="quiet" style="margin:14px 0 26px">${q}${far && !big ? ' It has moved away while its light travelled, so it is farther than the light’s age suggests.' : ''}</p></div>`,
+  <div class="scroll"><p style="margin:12px 0 4px">${esc(s.t)}</p><dl>${d}</dl>${kin.length ? `<h2>${s.part ? 'Part of' : 'Closer look'}</h2>${kin.map((x) => wRow(x)).join('')}` : ''}<p class="quiet" style="margin:14px 0 26px">${q}${far && !big ? ' It has moved away while its light travelled, so it is farther than the light’s age suggests.' : ''}</p></div>`,
     'sight' + i,
   );
 }
