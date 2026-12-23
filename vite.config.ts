@@ -27,9 +27,36 @@ export function live(): Plugin {
   };
 }
 
+/** What a link to the site looks like in chats and search results. These need full addresses, so they are only added when SITE_URL is set. */
+export function share(site = process.env.SITE_URL ?? ''): Plugin {
+  return {
+    name: 'share-tags',
+    transformIndexHtml(html) {
+      if (!site) return;
+      const url = site.replace(/\/+$/, '') + '/',
+        title = html.match(/<title>([^<]+)</)![1],
+        description = html.match(/name="description"\s+content="([^"]+)"/)![1],
+        meta = (key: 'name' | 'property', id: string, content: string) => ({ tag: 'meta', attrs: { [key]: id, content }, injectTo: 'head' as const });
+      return [
+        { tag: 'link', attrs: { rel: 'canonical', href: url }, injectTo: 'head' },
+        meta('property', 'og:type', 'website'),
+        meta('property', 'og:site_name', 'Overhead'),
+        meta('property', 'og:url', url),
+        meta('property', 'og:title', title),
+        meta('property', 'og:description', description),
+        meta('property', 'og:image', `${url}share.jpg`),
+        meta('property', 'og:image:width', '1200'),
+        meta('property', 'og:image:height', '630'),
+        meta('property', 'og:image:alt', 'The Earth surrounded by every active satellite'),
+        meta('name', 'twitter:card', 'summary_large_image'),
+      ];
+    },
+  };
+}
+
 export default defineConfig({
   base: './', // relative, so the build works from any folder
-  plugins: [live()],
+  plugins: [live(), share()],
   build: { target: 'es2022', assetsInlineLimit: 200_000, chunkSizeWarningLimit: 1500, modulePreload: { polyfill: false } },
   worker: { format: 'es' },
 });

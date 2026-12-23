@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Overhead</title>
+    <title>Overhead: live 3D map of satellites and space</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#04070f" />
     <meta
@@ -13,6 +13,8 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2304070f'/%3E%3Cpath d='M5 22a11 11 0 0 1 22 0' fill='none' stroke='%238fbcff' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='8' r='2.6' fill='%23fff'/%3E%3C/svg%3E"
     />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
   </head>
   <body data-view="earth">
     <canvas
@@ -48,7 +50,11 @@
 
     <div id="search" hidden role="dialog" aria-modal="true" aria-label="Search"></div>
     <dialog id="about" aria-labelledby="about-h"></dialog>
-    <noscript>Overhead needs JavaScript and WebGL to draw the globe.</noscript>
+    <noscript>
+      <h1>Overhead: live 3D map of satellites and space</h1>
+      <p>Every active satellite around the Earth, then the Solar System, the stars and other galaxies, all at true scale.</p>
+      <p>Overhead needs JavaScript and WebGL to draw the globe.</p>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
