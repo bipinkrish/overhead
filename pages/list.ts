@@ -92,6 +92,10 @@ export const PAGES: Page[] = [
         'Few have been measured. Most sizes are judged from how bright the asteroid looks. Dark and pale rock look different, so the largest guess is about twice the smallest.',
       ],
       [
+        'Can I get a reminder?',
+        'Choose an asteroid on the map and press “Remind me” to put it in your calendar. The list also has a calendar to subscribe to, which adds new ones by itself.',
+      ],
+      [
         'Which big ones are coming?',
         '2001 WN5, almost 1 km wide, passes nearer than the Moon on 26 June 2028. Apophis, about 340 m wide, passes on 13 April 2029, about 32,000 km above the ground. That is lower than the satellites that carry television.',
       ],

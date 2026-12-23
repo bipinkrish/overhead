@@ -13,7 +13,8 @@ How Overhead works, what was checked, and where it falls short.
 | `src/visits.ts`, `missions.ts` | Passing asteroids, landing places, craft round other worlds |
 | `src/app.ts`, `state.ts`, `panel.ts`, `main.ts` | State, shareable links and the interface |
 | `pages/` | Pages with an address of their own, such as `/voyager-1/`. `list.ts` is the list, `facts.ts` works out their numbers, `build.ts` makes them |
-| `src/sightings.ts` | Which passes are worth going out for, and calendar files. `pages/calendars.ts` makes one for each big city |
+| `src/sightings.ts`, `flybys.ts` | Which passes are worth going out for, and what a calendar says about them and about asteroids |
+| `src/calendar.ts` | Calendar files, and how each kind of phone takes one. `pages/calendars.ts` makes the ones to subscribe to |
 | `src/picture.ts` | Save image |
 | `src/embed.ts`, `framed.ts` | The map inside other websites, at `/embed/` |
 | `src/pages.ts` | Keeps such a page's address, title and text while its view is on show |
@@ -44,6 +45,20 @@ Going to a view that has a page changes the address to it, wherever you came fro
 A place's panel lists the passes of the Space Station, Tiangong and Hubble in the next 5 days that climb to 30° or more, in sunlight, while the Sun is at least 6° below the horizon. They are worked out in the browser, so a location stays on the device. Each can go into a calendar with a reminder.
 
 Every city of over a million people also has a calendar to subscribe to, such as `/passes/london.ics`. Each build makes them again, so every 6 hours. Calendar apps decide for themselves how often to look, which can be once a day. The site only learns which city's file was asked for. They need the site's full address, so they are only made when `SITE_URL` is set. The list looks no further than 5 days because errors in an orbit grow, and a station can move to a new one.
+
+## Calendars
+
+An asteroid that is still to come has a "Remind me" button, and `/passes/asteroids.ics` holds all of NASA/JPL's list to subscribe to: the next 60 days within 7.5 million km, and the great passes years ahead. An event starts when the asteroid is nearest. If the measurements allow it to come much nearer than expected, the event says so.
+
+Pressing it opens the calendar itself wherever a website can do that:
+
+- **Android** opens Google Calendar with the event filled in, or its website if the app is missing. The link has no field for a reminder, so Google's usual one applies. It also leaves the place out.
+- **iPhone and iPad** get the file as a `data:` address, because Safari doesn't recognise a calendar in a `blob:` one. Other browsers there may only save the file.
+- **Computers** open Google Calendar in a new tab with the event filled in. A website has no way to hand one event to Apple Calendar or Outlook, so the message after it offers a file for those.
+
+Several events at once are always a file, because Google's link holds one. The links to subscribe open Apple Calendar or Outlook themselves.
+
+This follows what the add-to-calendar-button library does. It hasn't been tried on a real phone yet.
 
 ## The map on other websites
 

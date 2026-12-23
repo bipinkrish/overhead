@@ -12,7 +12,8 @@ import type { Wonders } from './wonders.ts';
 import type { Galaxies } from './galaxies.ts';
 import { SSTARS } from './hole.ts';
 import { MISSIONS, missionOf } from './missions.ts';
-import { MOON_KM, type Visits } from './visits.ts';
+import type { Visits } from './visits.ts';
+import { MOON_KM } from './paths.ts';
 import type { Globe } from './globe.ts';
 import { E, U, ease } from './scales.ts';
 import { lastDay, isPast, type Space } from './space.ts';
@@ -1166,12 +1167,22 @@ function saveSoon(): void {
   }, 350);
 }
 let pending: number | null = null;
-export const toast = (t: string) => {
+/** A word at the bottom of the screen. With a button at its end it stays long enough to be pressed. */
+export const toast = (t: string, more?: { name: string; go: () => void }) => {
   const e = document.getElementById('toast')!;
   e.textContent = t;
+  if (more) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = more.name;
+    b.onclick = more.go;
+    e.append(' ', b, '.');
+  }
   e.classList.add('on');
   clearTimeout(toastT);
-  toastT = window.setTimeout(() => e.classList.remove('on'), 3200);
+  // still there for someone who comes back from another tab
+  const off = () => (document.hidden ? void (toastT = window.setTimeout(off, 5000)) : e.classList.remove('on'));
+  toastT = window.setTimeout(off, more ? 10000 : 3200);
 };
 let toastT = 0;
 

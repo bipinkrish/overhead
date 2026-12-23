@@ -4,6 +4,7 @@
  */
 import { json2satrec, sgp4, type SatRec } from 'satellite.js';
 import { D2R, OMEGA, compass, gmst, look, sunEcef, sunlit, up } from './astro.ts';
+import { ics, type Entry } from './calendar.ts';
 import type { Sat } from './catalog.ts';
 import type { City } from './data.ts';
 
@@ -44,6 +45,8 @@ export interface Sighting {
   rise: string;
   best: string;
   set: string;
+  /** Already at its highest when it comes out of the Earth's shadow, so it only sinks. */
+  sinks: boolean;
   /** Goes dark in the Earth's shadow before it reaches the horizon. */
   fades: boolean;
 }
@@ -127,7 +130,8 @@ export function sightings({ from, suns, courses }: Ahead, lat: number, lon: numb
         t0 = start ? edge(from + (start - 1) * STEP, from + start * STEP) : from,
         t1 = on ? from + i * STEP : edge(from + i * STEP, from + last * STEP);
       start = -1;
-      let best = look(lat, lon, at(t0)!);
+      const first = look(lat, lon, at(t0)!);
+      let best = first;
       for (let t = t0; t <= t1; t += 5000) {
         const l = look(lat, lon, at(t)!);
         if (l.el > best.el) best = l;
@@ -140,9 +144,10 @@ export function sightings({ from, suns, courses }: Ahead, lat: number, lon: numb
         from: t0,
         to: t1,
         high: Math.round(best.el),
-        rise: compass(look(lat, lon, at(t0)!).az),
+        rise: compass(first.az),
         best: compass(best.az),
         set: compass(end.az),
+        sinks: first.el > best.el - 1,
         fades: end.el > LOW + 1,
       });
     }
@@ -153,59 +158,21 @@ export function sightings({ from, suns, courses }: Ahead, lat: number, lon: numb
 // ---------- calendars ----------
 /** The words for one pass, without a time of day: a calendar shows that itself, in the reader's own time zone. */
 const tell = (s: Sighting) =>
-  `It appears in the ${s.rise}, climbs to ${s.high}° in the ${s.best} and ${s.fades ? `fades into the Earth’s shadow in the ${s.set}` : `sinks in the ${s.set}`}.`;
-/** Lines may be 75 bytes long at most, and go on after a line break and a space. */
-function fold(line: string): string {
-  let out = '',
-    n = 0;
-  for (const c of line) {
-    const b = new TextEncoder().encode(c).length;
-    if (n + b > 73) {
-      out += '\r\n ';
-      n = 1;
-    }
-    out += c;
-    n += b;
-  }
-  return out;
-}
-/** A calendar file with a reminder ten minutes before each pass. `place` is empty when it has no name, `site` is the address of the map. */
-export function calendar(list: Sighting[], place: string, site: string, made = Date.now()): string {
-  const text = (s: string) => s.replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n'),
-    at = (ms: number) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, ''),
-    host = new URL(site).host;
-  return (
-    [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Overhead//Passes to see//EN',
-      `X-WR-CALNAME:${text(place ? `Space stations over ${place}` : 'Space stations to see')}`,
-      'REFRESH-INTERVAL;VALUE=DURATION:PT6H',
-      'X-PUBLISHED-TTL:PT6H',
-      ...list.flatMap((s) => [
-        'BEGIN:VEVENT',
-        // the same pass keeps its name when a newer orbit moves it by a few seconds
-        `UID:${s.id}-${Math.round((s.from + s.to) / 72e5)}@${host}`,
-        `DTSTAMP:${at(made)}`,
-        `DTSTART:${at(s.from)}`,
-        `DTEND:${at(s.to)}`,
-        `SUMMARY:${text(`${s.name} passes over, ${s.high}° high`)}`,
-        ...(place ? [`LOCATION:${text(place)}`] : []),
-        `DESCRIPTION:${text(`${tell(s)}\n${WATCH.find((w) => w.id === s.id)!.about}\n${site}#n${s.id}-f`)}`,
-        'TRANSP:TRANSPARENT',
-        'BEGIN:VALARM',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:${text(`${s.name} passes over in 10 minutes`)}`,
-        'TRIGGER:-PT10M',
-        'END:VALARM',
-        'END:VEVENT',
-      ]),
-      'END:VCALENDAR',
-    ]
-      .map(fold)
-      .join('\r\n') + '\r\n'
-  );
-}
+  `It appears in the ${s.rise}, ${s.sinks ? `already ${s.high}° up,` : `climbs to ${s.high}° in the ${s.best}`} and ${s.fades ? `fades into the Earth’s shadow in the ${s.set}` : `sinks in the ${s.set}`}.`;
+/** The passes as calendar entries. `place` is empty when it has no name, `site` is the address of the map. */
+export const passEntries = (list: Sighting[], place: string, site: string): Entry[] =>
+  list.map((s) => ({
+    // the same pass keeps its name when a newer orbit moves it by a few seconds
+    uid: `${s.id}-${Math.round((s.from + s.to) / 72e5)}`,
+    from: s.from,
+    to: s.to,
+    what: `${s.name} passes over`,
+    more: `${s.high}° high`,
+    place,
+    about: `${tell(s)}\n${WATCH.find((w) => w.id === s.id)!.about}\n${site}#n${s.id}-f`,
+  }));
+export const calendar = (list: Sighting[], place: string, site: string, made = Date.now()): string =>
+  ics(place ? `Space stations over ${place}` : 'Space stations to see', passEntries(list, place, site), site, made);
 
 /** Cities of over a million people have a calendar that anyone can subscribe to, by file name. */
 export function cityCalendars(cities: City[]): Map<string, City> {

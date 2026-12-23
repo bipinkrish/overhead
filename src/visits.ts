@@ -13,8 +13,7 @@ import type { Label, Space } from './space.ts';
 
 const V = THREE.Vector3;
 type V3 = THREE.Vector3;
-/** The Moon's average distance, and how hard each world pulls, in km³/s². */
-export const MOON_KM = 384400;
+/** How hard each world pulls, in km³/s². */
 const GM: Record<string, number> = { moon: 4902.8, mars: 42828.4, mercury: 22031.9, ceres: 62.63 };
 const CAP = 200,
   N = 1500,

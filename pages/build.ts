@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { esc } from '../src/dom.ts';
-import { CALENDARS, calendars } from './calendars.ts';
+import { CALENDARS, KINDS } from './calendars.ts';
 import { NoData, readFacts, type Facts } from './facts.ts';
 import { PAGES, type Page } from './list.ts';
 
@@ -192,12 +192,13 @@ export function pages(address = process.env.SITE_URL ?? ''): Plugin {
       fs.writeFileSync(path.join(out, 'sitemap.xml'), sitemap(f, site));
       fs.writeFileSync(path.join(out, '404.html'), gone(site));
       fs.mkdirSync(path.join(out, CALENDARS));
-      try {
-        for (const [name, text] of calendars(f, site)) fs.writeFileSync(path.join(out, CALENDARS, name), text);
-      } catch (e) {
-        if (!(e instanceof NoData)) throw e;
-        say(`There are no city calendars: ${e.message}`);
-      }
+      for (const [what, make] of KINDS)
+        try {
+          for (const [name, text] of make(f, site)) fs.writeFileSync(path.join(out, CALENDARS, name), text);
+        } catch (e) {
+          if (!(e instanceof NoData)) throw e;
+          say(`The ${what} can't be made: ${e.message}`);
+        }
     },
   };
 }

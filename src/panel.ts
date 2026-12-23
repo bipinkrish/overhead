@@ -1,5 +1,7 @@
 /** The side panel on a desk, the bottom sheet on a phone. One view at a time. */
-import { $, fill, clock, coord, esc, glyph, icon, km, light, num, saveFile, span } from './dom.ts';
+import { addToCalendar, EARLY } from './calendar.ts';
+import { $, apple, fill, clock, coord, esc, glyph, icon, km, light, num, span } from './dom.ts';
+import { flybyEntry } from './flybys.ts';
 import {
   app,
   current,
@@ -58,8 +60,7 @@ import { RS_AU, RS_KM, SSTARS, sNow, yearOf } from './hole.ts';
 import type { Pass, Planet, System } from './data.ts';
 import { AU, J2000, days, moonAu } from './ephem.ts';
 import { CRAFT_AT, HOSTS, MISSIONS, missionOf, type Mission, type MissionKind } from './missions.ts';
-import { MOON_KM } from './visits.ts';
-import { across, motion, title } from './paths.ts';
+import { across, loose, moonWise, motion, near, title, width } from './paths.ts';
 import { compass, sunElevation } from './astro.ts';
 import { CONSTELLATIONS, NASA_MODELS, OBJECT_TYPE, ORBITS, ORBIT_NAME, OWNERS, PURPOSES, STATUS } from './catalog.ts';
 import { KIND_NAME, kindOf } from './models.ts';
@@ -69,7 +70,7 @@ import { openSearch } from './overlays.ts';
 import { BODIES, MAP_NOTE } from './bodies.ts';
 import { CRAFT_MODEL } from './deep-meta.ts';
 import { layoutSheet, sheetTo } from './sheet.ts';
-import { DAYS, WATCH, ahead, calendar, cityCalendars, sightings, type Sighting } from './sightings.ts';
+import { DAYS, WATCH, ahead, cityCalendars, passEntries, sightings, type Sighting } from './sightings.ts';
 
 let page: 'main' | 'filters' = 'main',
   shown = 40,
@@ -291,15 +292,19 @@ function toSee(): Sighting[] | null {
   return seeing.list && seeing.list.filter((s) => s.to > now);
 }
 const hourOf = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-/** The calendar of the nearest big city, which keeps itself up to date. */
-function subscribe(): string {
+/** A calendar that keeps itself up to date. Each build makes these files. */
+function subscribe(file: string, before: string, gap = 0): string {
+  const url = `${SITE.replace(/^https?:/, 'webcal:')}passes/${file}.ics`,
+    to = (href: string, t: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
+  return `<p class="quiet"${gap ? ` style="margin-top:${gap}px"` : ''}>${before} in ${to(url, 'Apple Calendar or Outlook')}, or in ${to(`https://calendar.google.com/calendar/render?cid=${encodeURIComponent(url)}`, 'Google Calendar')}.</p>`;
+}
+/** That of the nearest big city. */
+function cityCalendar(): string {
   const p = state.place!,
     far = (c: { 3: number; 4: number }) => Math.hypot(c[3] - p.lat, (c[4] - p.lon) * Math.cos(p.lat * (Math.PI / 180))) * 111,
     [file, c] = [...cityCalendars(app.cities)].reduce((a, b) => (far(b[1]) < far(a[1]) ? b : a), ['', [, , , 1e9, 0]] as any);
   if (!file || far(c) > 60) return '';
-  const url = `${SITE.replace(/^https?:/, 'webcal:')}passes/${file}.ics`,
-    to = (href: string, t: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
-  return `<p class="quiet">To have new passes appear by themselves, subscribe to the ${esc(c[0])} calendar in ${to(url, 'Apple Calendar or Outlook')}, or in ${to(`https://calendar.google.com/calendar/render?cid=${encodeURIComponent(url)}`, 'Google Calendar')}.</p>`;
+  return subscribe(file, `To have new passes appear by themselves, subscribe to the ${esc(c[0])} calendar`);
 }
 function worth(): string {
   const l = toSee();
@@ -313,15 +318,15 @@ function worth(): string {
               `<button class="row two see" type="button" data-cal="${i}" data-f="see${i}" title="Add to your calendar"><span class="nm">${s.name}<small>${s.high}° high, from the ${s.rise}</small></span><span class="cd">${hourOf(s.from)}</span>${icon('calendar')}</button>`,
           )
           .join('') +
-        `<p class="quiet">Tap one to add it to your calendar, with a reminder 10 minutes before.${away ? ' Times are in your own time zone.' : ''}</p>${l.length > 1 ? `<button class="link" type="button" data-do="calall" data-f="calall">${icon('calendar')}Add all ${l.length}</button>` : ''}`
+        `<p class="quiet">Tap one to add it to your calendar${apple() ? `, with a reminder ${EARLY} minutes before` : ''}.${away ? ' Times are in your own time zone.' : ''}</p>${l.length > 1 ? `<button class="link" type="button" data-do="calall" data-f="calall">${icon('calendar')}${apple() ? `Add all ${l.length}` : `Save all ${l.length} as a file`}</button>` : ''}`
       : '<p class="note">The Space Station, Tiangong and Hubble don’t pass high in a dark sky here in that time.</p>'
-  }${subscribe()}`;
+  }${cityCalendar()}`;
 }
 function toCalendar(l: Sighting[]): void {
-  const n = state.place!.name;
-  saveFile(new Blob([calendar(l, /^(you|this spot)$/.test(n) ? '' : n, SITE)], { type: 'text/calendar' }), 'overhead-passes.ics');
-  toast('Open the file to add it to your calendar.');
+  const n = /^(you|this spot)$/.test(state.place!.name) ? '' : state.place!.name;
+  tellMore(addToCalendar('Space stations to see', passEntries(l, n, SITE), SITE, 'overhead-passes.ics'));
 }
+const tellMore = ({ say, more }: ReturnType<typeof addToCalendar>) => say && toast(say, more);
 
 // ---------- satellite ----------
 const val = (v: string) => (v ? `<dd>${esc(v)}</dd>` : '<dd class="none">Not listed</dd>');
@@ -552,21 +557,12 @@ const DAY = 86400000,
     }),
   dayTime = (t: number) =>
     new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const round2 = (v: number) => {
-    const k = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1);
-    return num(Math.round(v / k) * k);
-  },
-  moons2 = (k: number) =>
-    k < MOON_KM
-      ? `${Math.max(1, Math.round((k / MOON_KM) * 100))}% of the way to the Moon`
-      : `${num(k / MOON_KM, 1)} times as far as the Moon`;
-const near2 = (k: number) => (k < 1e6 ? `${num(Math.round(k / 100) * 100)} km` : km(k));
 const nextPassing = () => {
   const v = app.visits,
     p = v.list.find((x) => !x.far && v.when(x) > Date.now());
   return p ? `next on ${dayShort(v.when(p))}` : '';
 };
-const passRow = (p: Pass) => bodyRow(`near:${p.id}`, title(p).name, `${dayShort(app.visits.when(p))}, ${near2(p.km)}`);
+const passRow = (p: Pass) => bodyRow(`near:${p.id}`, title(p).name, `${dayShort(app.visits.when(p))}, ${near(p.km)}`);
 const sent = (id: string) =>
     MISSIONS.filter((m) => m.at === id).length + app.space.craft.filter((c) => CRAFT_AT[c.id] === id).length,
   sitesName = (id: string) =>
@@ -603,7 +599,7 @@ function visit(id: string): void {
       far = v.list.filter((p) => p.far),
       safe = v.list.length > 0 && v.list.every((p) => (p.lo ?? 0) > 6500);
     return swap(
-      `${back('', 'Solar System')}<h1>Passing close to the Earth</h1><p class="sub">Known asteroids coming within 7.5 million km, about 20 times as far as the Moon.${safe ? ' None of them can hit the Earth on these passes.' : ''}</p>${v.ready ? `<div class="scroll">${soon.length ? `<h2>Coming up</h2>${soon.map(passRow).join('')}` : ''}${far.length ? `<h2>Years ahead, nearer than the Moon</h2>${far.map(passRow).join('')}` : ''}${gone.length ? `<h2>Just gone</h2>${gone.map(passRow).join('')}` : ''}${end(`NASA/JPL’s list as it stood on ${new Date(v.generated).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}, up to ${dateText(v.to)}. More are found every night, some only after they have gone past.`)}` : '<div class="load"><i style="width:60%"></i></div><p class="quiet">Loading</p>'}`,
+      `${back('', 'Solar System')}<h1>Passing close to the Earth</h1><p class="sub">Known asteroids coming within 7.5 million km, about 20 times as far as the Moon.${safe ? ' None of them can hit the Earth on these passes.' : ''}</p>${v.ready ? `<div class="scroll">${subscribe('asteroids', 'To have them appear in your calendar by themselves, subscribe', 12)}${soon.length ? `<h2>Coming up</h2>${soon.map(passRow).join('')}` : ''}${far.length ? `<h2>Years ahead, nearer than the Moon</h2>${far.map(passRow).join('')}` : ''}${gone.length ? `<h2>Just gone</h2>${gone.map(passRow).join('')}` : ''}${end(`NASA/JPL’s list as it stood on ${new Date(v.generated).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}, up to ${dateText(v.to)}. More are found every night, some only after they have gone past.`)}` : '<div class="load"><i style="width:60%"></i></div><p class="quiet">Loading</p>'}`,
       'passes',
     );
   }
@@ -615,7 +611,7 @@ function visit(id: string): void {
       run2 = watching();
     return swap(
       `${back('passes', 'Close asteroids')}<h1 class="name">${esc(t.name)}</h1><p class="sub">Asteroid${t.other ? `, ${esc(t.other)}` : ''}</p><div class="now" id="dnow">${visitNow(id)}</div>
-    ${p.pt ? `<div class="acts" style="margin-top:4px"><button class="btn main" type="button" data-do="watch" data-f="watch">${icon('play')}${run2 ? 'Start again' : 'Watch it pass'}</button></div>` : ''}<div class="scroll"><dl><dt>Nearest</dt><dd>${dayTime(at)}</dd><dt>That is</dt><dd>${moons2(p.km)}</dd>${p.km < 1e5 ? `<dt>Above the ground</dt><dd>${num(Math.round((p.km - 6371) / 10) * 10)} km</dd>` : ''}${p.lo !== null && p.lo < p.km * 0.9 ? `<dt>Could be as near as</dt><dd>${near2(p.lo)}</dd>` : ''}<dt>Going past at</dt><dd>${num(p.v, 1)} km/s</dd><dt>Size</dt>${s ? `<dd>${s.sure ? `about ${round2(s.lo)} m` : `${round2(s.lo)} to ${round2(s.hi)} m`}</dd>` : '<dd class="none">Not listed</dd>'}</dl>${end(`${s && !s.sure ? 'Nobody has measured its size: this is judged from how bright it is. ' : ''}${p.pt ? 'The line is its real path, from four days before to four days after. The dot is far bigger than the asteroid. ' : 'NASA has no path for it yet. '}Distances are from the Earth’s centre. NASA/JPL, ${dateText(v.generated.slice(0, 10))}.`)}`,
+    ${p.pt || at > Date.now() ? `<div class="acts" style="margin-top:4px">${p.pt ? `<button class="btn main" type="button" data-do="watch" data-f="watch">${icon('play')}${run2 ? 'Start again' : 'Watch it pass'}</button>` : ''}${at > Date.now() ? `<button class="btn" type="button" data-do="flyby" data-id="${esc(id)}" data-f="flyby" title="Add to your calendar">${icon('calendar')}Remind me</button>` : ''}</div>` : ''}<div class="scroll"><dl><dt>Nearest</dt><dd>${dayTime(at)}</dd><dt>That is</dt><dd>${moonWise(p.km)}</dd>${p.km < 1e5 ? `<dt>Above the ground</dt><dd>${num(Math.round((p.km - 6371) / 10) * 10)} km</dd>` : ''}${loose(p) ? `<dt>Could be as near as</dt><dd>${near(p.lo!)}</dd>` : ''}<dt>Going past at</dt><dd>${num(p.v, 1)} km/s</dd><dt>Size</dt>${s ? `<dd>${width(s)}</dd>` : '<dd class="none">Not listed</dd>'}</dl>${end(`${s && !s.sure ? 'Nobody has measured its size: this is judged from how bright it is. ' : ''}${p.pt ? 'The line is its real path, from four days before to four days after. The dot is far bigger than the asteroid. ' : 'NASA has no path for it yet. '}Distances are from the Earth’s centre. NASA/JPL, ${dateText(v.generated.slice(0, 10))}.`)}`,
       `${id}${run2}`,
     );
   }
@@ -674,7 +670,7 @@ function visitNow(id: string): string {
     cell = (b: string, u: string, t: string, wide = false) =>
       `<div${wide ? ' style="grid-column:1/-1"' : ''}><b>${b}${u ? ` <small>${u}</small>` : ''}</b>${t}</div>`,
     big = (k: number, t: string, wide = false) => {
-      const [a, ...u] = near2(k).split(' ');
+      const [a, ...u] = near(k).split(' ');
       return cell(a, u.join(' '), t, wide);
     },
     p = v.passOf(id);
@@ -1339,6 +1335,10 @@ export function initPanel(): void {
         if (state.scope !== 'place') setPlace(state.place);
         state.tab = 1;
         return draw();
+      case 'flyby': {
+        const p = app.visits.passOf(d.id!);
+        return void (p && tellMore(addToCalendar(title(p).name, [flybyEntry(p, SITE)], SITE, 'overhead-asteroid.ics')));
+      }
       case 'calall':
         return toCalendar(toSee()!);
       case 'look':

@@ -1209,6 +1209,15 @@ body[data-still='true'] #time {
 #toast.on {
   opacity: 1;
 }
+#toast button {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#toast.on button {
+  pointer-events: auto;
+}
 
 /* search */
 #search {

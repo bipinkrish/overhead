@@ -89,13 +89,21 @@ export const glyph = (p: number, color: string) =>
   `<svg class="gl" viewBox="0 0 10 10" style="color:${color}" stroke="currentColor" aria-hidden="true">${G[p]}</svg>`;
 
 /** Hand someone a file to keep. */
-export function saveFile(file: Blob, name: string): void {
+export function download(url: string, name: string): void {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
+  a.href = url;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+export function saveFile(file: Blob, name: string): void {
+  const url = URL.createObjectURL(file);
+  download(url, name);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+/** An iPhone or iPad. An iPad says it is a Mac, but no Mac has a touchscreen. */
+export const apple = () =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+export const android = () => /Android/.test(navigator.userAgent);
 
 const nf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }),
   n1 = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),

@@ -57,6 +57,17 @@ test('a calendar follows the format that calendar apps insist on', () => {
   assert.ok(whole.includes('DTSTART:20261223T225352Z') || whole.includes('DTSTART:20261223T225353Z'));
   assert.equal(new Set(whole.filter((l) => l.startsWith('UID:'))).size, list.length, 'each pass has a name of its own');
 });
+test('a pass that starts at its highest isn’t said to climb', () => {
+  const said = [false, false];
+  for (const [lat, lon] of [NEW_YORK, [51.5, -0.12], [12.97, 77.56], [-33.87, 151.21]] as const)
+    for (const s of sightings(sky, lat, lon)) {
+      const climbs = calendar([s], '', site, from).replace(/\r\n /g, '').includes('climbs to'),
+        first = look(lat, lon, sky.courses.find((c) => c.id === s.id)!.at(s.from)!).el;
+      assert.ok(climbs ? first < s.high : first > s.high - 1.5, `${s.name}, from ${first}° to ${s.high}°`);
+      said[+climbs] = true;
+    }
+  assert.deepEqual(said, [true, true], 'the sample has both kinds');
+});
 test('a calendar made for your own location doesn’t say where it is', () => {
   const text = calendar(sightings(sky, ...NEW_YORK), '', site, from);
   assert.doesNotMatch(text, /LOCATION|GEO|40\.7|73\.9/);

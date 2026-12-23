@@ -1,5 +1,5 @@
 /** A picture of the view to keep or send on: the scene, its labels and the logo, without the panel and buttons. */
-import { $, saveFile } from './dom.ts';
+import { $, apple, saveFile } from './dom.ts';
 import { app, toast } from './app.ts';
 import { placed, words } from './labels.ts';
 
@@ -91,9 +91,7 @@ export async function savePicture(): Promise<void> {
       name = `overhead-${what || 'view'}.jpg`,
       sheet = { files: [new File([file], name, { type: file.type })] };
     // On an iPhone or iPad only the share sheet can put a picture in Photos.
-    if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
-      if (navigator.canShare?.(sheet)) return await navigator.share(sheet);
-    }
+    if (apple() && navigator.canShare?.(sheet)) return await navigator.share(sheet);
     saveFile(file, name);
     toast('Picture saved to your downloads.');
   } catch (e) {

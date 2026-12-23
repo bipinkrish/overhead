@@ -67,10 +67,12 @@ export function readFacts(now = Date.now(), dir = 'live') {
         light: earth / LIGHT,
       };
     },
+    /** Every asteroid on NASA/JPL's list, from three days ago to the great passes years ahead. */
+    asteroids: () => json<{ rows: Pass[] }>('deep/close.json').rows,
     /** Asteroids at their nearest within so many days from now, soonest first. */
     passes(within: number) {
-      return json<{ rows: Pass[] }>('deep/close.json')
-        .rows.map((r) => ({ ...r, name: title(r).name, when: J2000 + r.t * DAY }))
+      return this.asteroids()
+        .map((r) => ({ ...r, name: title(r).name, when: J2000 + r.t * DAY }))
         .filter((r) => r.when >= now && r.when < now + within * DAY)
         .sort((a, b) => a.when - b.when);
     },
