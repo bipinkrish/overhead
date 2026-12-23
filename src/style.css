@@ -207,6 +207,8 @@ svg.i {
 }
 #tools {
   position: fixed;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
   top: 60px;
   right: var(--pad);
   filter: drop-shadow(0 0 3px rgba(4, 7, 15, 0.9));
@@ -233,32 +235,37 @@ svg.i {
 #t-opts {
   width: 98px;
 }
-#n-1,
-#t-share {
-  width: 128px;
-}
+#t-image,
+#t-share,
 #n-hud,
 #t-about {
   width: 86px;
+}
+/* the way to the next place, named even where the others are only icons */
+#tools #n-1 {
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+#tools #n-1 .t {
+  display: inline;
 }
 
 /* controls put away: the picture, its labels and the name */
 #panel,
 #time,
 #scale,
-#scrim,
-#tools,
-#nav > * {
+#scrim {
   transition:
     opacity 200ms,
     visibility 200ms;
 }
-#n-hud {
-  transition:
-    color var(--t),
-    transform 320ms cubic-bezier(0.3, 0.7, 0.2, 1) !important;
+#nav,
+#tools {
+  transition: transform 320ms cubic-bezier(0.3, 0.7, 0.2, 1);
 }
-body[data-hud='off'] :is(#panel, #time, #scale, #scrim, #tip, #tools, #nav > :not(#n-hud)) {
+body[data-hud='off'] :is(#panel, #time, #scale, #scrim, #tip) {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -271,12 +278,59 @@ body[data-hud='off'] #brand {
 body[data-hud='off'] #brand svg {
   filter: drop-shadow(0 0 3px #04070f);
 }
-body[data-hud='off'] #n-hud {
+body[data-hud='off'] :is(#nav, #tools) button {
   color: var(--ink);
   filter: drop-shadow(0 0 3px #04070f) drop-shadow(0 0 1px #04070f);
 }
-body[data-hud='off'] #n-hud:not(.in, :focus-visible) {
+body[data-hud='off']:not([data-near], :has(:is(#nav, #tools) :focus-visible)) :is(#nav, #tools) {
   transform: translateX(calc(100% + var(--pad) + 8px));
+}
+
+/* the map inside someone else's page */
+body[data-embed] :is(#nav, #tools) {
+  display: none;
+}
+body[data-embed] #gl {
+  touch-action: pan-y;
+}
+#open {
+  position: fixed;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 34px 18px 14px;
+  background: linear-gradient(transparent, rgba(4, 7, 15, 0.8));
+  color: var(--ink);
+  text-decoration: none;
+  pointer-events: none;
+}
+#open b {
+  font-size: 18px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#open small {
+  grid-row: 2;
+  font-size: 13px;
+  color: var(--ink2);
+}
+#open span {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  padding: 7px 14px;
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  background: rgba(4, 7, 15, 0.6);
+  pointer-events: auto;
+}
+#open span:hover {
+  border-color: var(--accent);
 }
 
 /* panel */
@@ -605,6 +659,16 @@ input[type='range']::-moz-range-thumb {
 .row.two {
   min-height: 46px;
 }
+.row.see {
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  text-align: left;
+}
+.row.see svg.i {
+  color: var(--ink3);
+}
+.row.see:hover svg.i {
+  color: var(--accent);
+}
 .gl {
   width: 10px;
   height: 10px;
@@ -677,6 +741,63 @@ h2 small {
   color: var(--ink3);
   font-size: 13px;
   line-height: 1.45;
+}
+.quiet a {
+  color: var(--ink2);
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+}
+.quiet a:hover {
+  color: var(--ink);
+}
+/* the text of a page of its own, and the links between such pages */
+#words {
+  margin-bottom: 26px;
+  color: var(--ink2);
+}
+#words p,
+#view[data-page] .scroll > p {
+  margin: 0 0 12px;
+  max-width: 44ch;
+  color: var(--ink2);
+}
+#view[data-page] > h1 {
+  margin-bottom: 12px;
+}
+#words a {
+  display: block;
+  text-decoration: none;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  transition: border-color var(--t);
+}
+#words a:hover {
+  border-color: var(--line2);
+}
+#words a[aria-current] {
+  display: none;
+}
+#view table {
+  width: 100%;
+  margin: 14px 0 8px;
+  border-collapse: collapse;
+  font-size: 14px;
+  color: var(--ink2);
+}
+#view th {
+  font-weight: 500;
+  color: var(--ink);
+}
+#view :is(th, td) {
+  padding: 6px 10px 6px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+#view :is(th, td):last-child {
+  padding-right: 0;
+  text-align: right;
 }
 .more {
   height: 38px;
@@ -1254,17 +1375,46 @@ dialog kbd {
   width: var(--l, 50%);
 }
 
-#opts {
+#opts,
+#share {
   position: fixed;
   z-index: 7;
-  top: 104px;
+  top: 144px;
   right: var(--pad);
-  width: 400px;
-  padding: 6px 18px 14px;
   -webkit-backdrop-filter: blur(18px) brightness(0.5);
   backdrop-filter: blur(18px) brightness(0.5);
   border: 1px solid var(--line2);
   border-radius: 10px;
+}
+#opts {
+  width: 400px;
+  padding: 6px 18px 14px;
+}
+#share {
+  width: 316px;
+  padding: 6px;
+}
+#share button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 12px;
+  text-align: left;
+  border-radius: 6px;
+}
+#share button:hover {
+  background: var(--line);
+}
+#share svg.i {
+  flex: none;
+  color: var(--ink2);
+}
+#share small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink3);
 }
 #opts header {
   display: flex;
@@ -1392,18 +1542,24 @@ dialog kbd {
     top: calc(52px + env(safe-area-inset-top));
     right: 6px;
   }
+  #tools #n-1 {
+    padding-left: 11.5px;
+  }
   #nav .t,
   #tools .t {
     display: none;
   }
-  #opts {
+  #opts,
+  #share {
     top: auto;
     left: 10px;
     right: 10px;
     width: auto;
     bottom: calc(10px + env(safe-area-inset-bottom));
-    padding: 4px 14px 8px;
     background: rgba(4, 7, 14, 0.6);
+  }
+  #opts {
+    padding: 4px 14px 8px;
   }
   #opts .shut {
     width: 44px;

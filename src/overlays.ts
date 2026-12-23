@@ -4,6 +4,7 @@ import { HOSTS, findMissions } from './missions.ts';
 import { title } from './paths.ts';
 import { $, esc, glyph, icon, num } from './dom.ts';
 import {
+  linkWords,
   app,
   openFigure,
   openGalaxy,
@@ -19,6 +20,7 @@ import {
 } from './app.ts';
 import { BODIES } from './bodies.ts';
 import { PURPOSES, type Sat } from './catalog.ts';
+import { SITE } from './pages.ts';
 import { state } from './state.ts';
 import { lyLong } from './panel.ts';
 
@@ -329,20 +331,57 @@ function find(): void {
 
 // ---------- share ----------
 /** On a phone its own share sheet, elsewhere a copied link. */
-export async function share(): Promise<void> {
+const copy = (text: string, done: string) =>
+  navigator.clipboard.writeText(text).then(
+    () => toast(done),
+    () => toast('Copying is blocked here. Copy the address from your browser instead.'),
+  );
+async function sendLink(): Promise<void> {
   const url = location.href;
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try {
-      await navigator.share({ title: 'Overhead', url });
+      await navigator.share({ title: document.title, url });
       return;
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
     }
   }
-  try {
-    await navigator.clipboard.writeText(url);
-    toast('Link copied. It opens this exact view.');
-  } catch {
-    toast('Copying is blocked here. Copy the address from your browser instead.');
-  }
+  await copy(url, 'Link copied. It opens this exact view.');
+}
+/** The view as a frame for another website. Like a link, it never says where you are. */
+function frameCode(): string {
+  const what = (state.scope !== 'place' && $('view').querySelector('h1')?.textContent?.trim()) || 'The Earth';
+  return `<iframe src="${esc(`${SITE}embed/#${linkWords()}`)}" title="${esc(`${what}, on a live 3D map of space`)}" width="100%" height="450" style="border:0;border-radius:12px" loading="lazy"></iframe>`;
+}
+addEventListener('pointerdown', (e) => {
+  if (!(e.target as Element).closest('#share, #t-share')) closeShare();
+});
+export function closeShare(): void {
+  const s = $('share');
+  if (!s) return;
+  const had = s.contains(document.activeElement);
+  s.remove();
+  $('t-share').setAttribute('aria-expanded', 'false');
+  if (had) $('t-share').focus({ preventScroll: true });
+}
+export function share(): void {
+  if ($('share')) return closeShare();
+  const s = document.createElement('section'),
+    way = (id: string, ic: string, name: string, about: string) =>
+      `<button type="button" data-way="${id}">${icon(ic)}<span>${name}<small>${about}</small></span></button>`;
+  s.id = 'share';
+  s.setAttribute('role', 'dialog');
+  s.setAttribute('aria-label', 'Share this view');
+  s.innerHTML =
+    way('link', 'link', 'Share a link', 'It opens this exact view') +
+    way('code', 'code', 'Copy embed code', 'It puts this view on your own website');
+  document.body.append(s);
+  $('t-share').setAttribute('aria-expanded', 'true');
+  (s.firstElementChild as HTMLElement).focus({ preventScroll: true });
+  s.onclick = (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    void (b.dataset.way === 'code' ? copy(frameCode(), 'Embed code copied. Paste it into your page’s HTML.') : sendLink());
+    closeShare();
+  };
 }

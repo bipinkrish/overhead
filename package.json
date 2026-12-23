@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "test:data": "node --experimental-strip-types --no-warnings --test tests/live/*.test.ts",
-    "data": "node scripts/refresh.mjs"
+    "data": "node scripts/refresh.mjs",
+    "cards": "node --experimental-strip-types --no-warnings scripts/cards.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anek-latin": "^5.2.0",

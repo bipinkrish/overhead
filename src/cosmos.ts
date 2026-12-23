@@ -1321,6 +1321,24 @@ export class Cosmos {
   set glow(v: boolean) {
     this.bloom.enabled = v;
   }
+  /** Draw one frame to keep: sharper, and in the middle of the picture rather than beside the panel. The screen never shows it. */
+  still(dpr: number, use: (drawn: HTMLCanvasElement) => void): void {
+    const { width, height, px, off, offTo } = this,
+      frame = (r: number) => {
+        this.resize(width, height, r);
+        this.update(this.ms, 0, performance.now());
+        this.render();
+      };
+    this.off = this.offTo = { x: 0, y: 0 };
+    try {
+      frame(dpr);
+      use(this.renderer.domElement);
+    } finally {
+      this.off = off;
+      this.offTo = offTo;
+      frame(px);
+    }
+  }
   render(): void {
     const v = this.soft.children.some((o) => o.visible);
     this.softQuad.visible = v;

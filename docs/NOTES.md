@@ -12,10 +12,42 @@ How Overhead works, what was checked, and where it falls short.
 | `src/globe.ts`, `space.ts`, `stars.ts`, `exo.ts`, `galaxies.ts`, `hole.ts`, `wonders.ts` | What each distance shows |
 | `src/visits.ts`, `missions.ts` | Passing asteroids, landing places, craft round other worlds |
 | `src/app.ts`, `state.ts`, `panel.ts`, `main.ts` | State, shareable links and the interface |
+| `pages/` | Pages with an address of their own, such as `/voyager-1/`. `list.ts` is the list, `facts.ts` works out their numbers, `build.ts` makes them |
+| `src/sightings.ts` | Which passes are worth going out for, and calendar files. `pages/calendars.ts` makes one for each big city |
+| `src/picture.ts` | Save image |
+| `src/embed.ts`, `framed.ts` | The map inside other websites, at `/embed/` |
+| `src/pages.ts` | Keeps such a page's address, title and text while its view is on show |
 | `scripts/refresh.mjs` | Fetches and checks the data that changes |
 | `scripts/build-api.mjs` | Writes the open data API |
 | `public/` | What never changes: maps, models, pictures, borders, galaxies |
 | `live/` | What does. Git ignores it; it is served at the same addresses as `public/` |
+
+## Pages of their own
+
+Search engines ignore what comes after `#`, so popular views get a page. All of them are in `pages/list.ts`.
+
+To add one:
+
+1. Open the view on the site and copy what comes after `#` in the address. That is its `view`.
+2. Add an entry to `pages/list.ts`.
+3. Run `npm run cards` to make its share picture. This needs Chrome.
+4. Run `npm test`. It says what is missing or too long.
+
+To remove one, delete its entry and its picture in `public/cards/`. People who follow an old link get a short page that leads to the map. An address that has been shared is best left as it is.
+
+Everything else follows from the list: the page, the links on the opening view and on the other pages, the share tags and `sitemap.xml`. The numbers are worked out again at each build, so every 6 hours. The sitemap, the share tags and the not-found page need the site's full address, so they are only made when `SITE_URL` is set, as the workflow does.
+
+Going to a view that has a page changes the address to it, wherever you came from, so a shared link shows the right picture. The page's text only shows on that page.
+
+## Passes to see
+
+A place's panel lists the passes of the Space Station, Tiangong and Hubble in the next 5 days that climb to 30° or more, in sunlight, while the Sun is at least 6° below the horizon. They are worked out in the browser, so a location stays on the device. Each can go into a calendar with a reminder.
+
+Every city of over a million people also has a calendar to subscribe to, such as `/passes/london.ics`. Each build makes them again, so every 6 hours. Calendar apps decide for themselves how often to look, which can be once a day. The site only learns which city's file was asked for. They need the site's full address, so they are only made when `SITE_URL` is set. The list looks no further than 5 days because errors in an orbit grow, and a station can move to a new one.
+
+## The map on other websites
+
+Share, then "Copy embed code", gives a frame for `/embed/` with the view after `#`. It shows a picture until someone taps it, because the map downloads tens of megabytes. Scrolling the article moves the article until the map is clicked. Like a link, the code never includes your location.
 
 ## The data that changes
 
@@ -37,6 +69,7 @@ Within `/api/v1/`, files and columns may be added but never renamed or removed. 
 ## Checked
 
 - 998 satellites against an independent chain (Python sgp4 and astropy): within 63 m in low orbit.
+- Passes over New York against Heavens-Above: starts and ends within 6 seconds, heights the same to the degree.
 - Satellite counts above 12 countries against a direct count of every satellite: identical.
 - The Earth's turning against the Sun's direction through a year: within 0.03 degrees.
 - Voyager 1 on the day it was one light-day away: agrees to about one part in 70 million.

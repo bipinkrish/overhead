@@ -193,6 +193,7 @@ export function openAbout(): void {
     ['B', 'Nebulae and more'],
     ['V', 'Options'],
     ['H', 'Hide or show the controls'],
+    ['P', 'Save a picture'],
     ['F', 'Follow the chosen satellite'],
     ['Esc', 'Close, go back, or clear the country'],
   ]

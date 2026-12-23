@@ -1,6 +1,6 @@
 /** The running app: clock, worker, membership and selection. Interface modules read from here. */
 import { json2satrec, sgp4, type SatRec } from 'satellite.js';
-import { OMEGA, D2R, R2D, RE, compass, geodetic, gmst, look, sunEcef, sunElevation, sunlit } from './astro.ts';
+import { D2R, R2D, RE, compass, geodetic, gmst, look, sunEcef, sunElevation, sunlit } from './astro.ts';
 import { NASA_MODELS, type Sat } from './catalog.ts';
 import { CONFIG } from './config.ts';
 import { loadToday, loadBorders, loadCatalog, loadCities, loadSky, DataError, type City } from './data.ts';
@@ -18,6 +18,9 @@ import { E, U, ease } from './scales.ts';
 import { lastDay, isPast, type Space } from './space.ts';
 import { days, J2000 } from './ephem.ts';
 import { StarField } from './sky.ts';
+import { EMBED } from './embed.ts';
+import { HERE, addressOf, titleOf } from './pages.ts';
+import { stateAt } from './sightings.ts';
 import { decode, encode, starLink, masks, passes as allPass, state, type Place } from './state.ts';
 
 const STEP = 120000;
@@ -502,18 +505,6 @@ export function applyFilters(): void {
 // ---------- selection ----------
 let rec: SatRec | null = null,
   pathAt = 0;
-function stateAt(r: SatRec, s: Sat, ms: number): number[] | null {
-  const pv = sgp4(r, (ms - s.epoch) / 60000) as any;
-  if (!pv?.position) return null;
-  const p = pv.position,
-    v = pv.velocity,
-    g = gmst(ms),
-    c = Math.cos(g),
-    k = Math.sin(g),
-    x = c * p.x + k * p.y,
-    y = -k * p.x + c * p.y;
-  return [x, y, p.z, c * v.x + k * v.y + OMEGA * y, -k * v.x + c * v.y - OMEGA * x, v.z, Math.hypot(v.x, v.y, v.z)];
-}
 export function select(i: number, follow = false): void {
   const c = app.cosmos,
     g = app.globe;
@@ -1143,13 +1134,32 @@ export function setSatellites(v: boolean): void {
 }
 
 // ---------- address ----------
-let st = 0;
+let st = 0,
+  /** The view that the address asked for, until it is on show. Until then the address and the page's own text stay as they are. */
+  wanted = '';
+const chosen = () => (state.selected >= 0 ? app.sats[state.selected].id : pending);
+/** The view on show, written as in a link but without the time. */
+export const viewNow = () => wanted || encode(chosen(), false);
+/** What follows # in a link to the view on show. */
+export const linkWords = () => wanted || encode(chosen());
+/** The address of the view on show, or of the one it is on the way to. */
+export const linkNow = () => addressOf(linkWords());
+/** Still on the way to the view this page is for. */
+export const arriving = () => !!wanted && wanted === HERE;
+function arrived(): void {
+  if (!wanted) return;
+  wanted = '';
+  emit('view');
+  emit('selection');
+  saveSoon();
+}
 function saveSoon(): void {
   clearTimeout(st);
   st = window.setTimeout(() => {
-    const h = encode(state.selected >= 0 ? app.sats[state.selected].id : pending);
+    if (wanted || EMBED) return;
+    document.title = titleOf(viewNow());
     try {
-      history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
+      history.replaceState(null, '', linkNow());
     } catch {
       /* a locked-down frame keeps its address */
     }
@@ -1167,7 +1177,8 @@ let toastT = 0;
 
 // ---------- start ----------
 export async function start(): Promise<void> {
-  const link = decode(location.hash);
+  wanted = location.hash.slice(1) || HERE;
+  const link = decode(wanted);
   pending = link.norad;
   const wantDeep = state.view === 'deep',
     wantStars = state.view === 'stars',
@@ -1230,12 +1241,14 @@ export async function start(): Promise<void> {
     hush = performance.now() + 60000;
     void starBody(link.body).finally(() => {
       hush = 0;
+      arrived();
     });
   }
   if (wantFar) {
     hush = performance.now() + 60000;
     void farBody(link.body).finally(() => {
       hush = 0;
+      arrived();
     });
   }
   if (!wantDeep && !wantStars && !wantFar && !g.reduced)
@@ -1244,9 +1257,8 @@ export async function start(): Promise<void> {
     });
   else if (!wantDeep && !wantStars && !wantFar) frame();
   await fetchOrbits();
-  if (wantDeep) {
-    void toDeep(link.body && !c.space.bodies.has(link.body) ? await craftId(link.body) : link.body);
-  }
+  if (wantDeep) void toDeep(link.body && !c.space.bodies.has(link.body) ? await craftId(link.body) : link.body).finally(arrived);
+  else if (!wantStars && !wantFar && (!pending || app.error)) arrived();
   if (phone) g.nearMost = 110;
   const warm = (k = 6) => {
     if (!k) return;
@@ -1296,16 +1308,15 @@ export async function fetchOrbits(): Promise<void> {
     app.globe.setSats(c.sats);
     worker.postMessage({ type: 'init', omms: c.sats.map((s) => s.omm), now: state.time });
     if (pending) {
-      const s = app.byId.get(pending);
-      pending = null;
-      if (s) {
-        const f = state.follow;
-        const stop = setInterval(() => {
-          if (app.phase !== 'ready') return;
-          clearInterval(stop);
-          select(s.i, f);
-        }, 60);
-      }
+      const s = app.byId.get(pending),
+        f = state.follow;
+      const stop = setInterval(() => {
+        if (app.phase !== 'ready') return;
+        clearInterval(stop);
+        pending = null;
+        if (s) select(s.i, f);
+        arrived();
+      }, 60);
     }
   } catch (e) {
     app.phase = 'error';

@@ -23,6 +23,8 @@ Overhead is a live 3D map of space in the browser. It opens on the Earth, and on
 - **Solar System:** planets, moons, spacecraft and asteroids at their real positions, with landing sites on the Moon, Mars, Venus and more.
 - **Stars and planets:** 113,000 stars at their measured distances and about 6,500 known planets around them.
 - **Galaxies and beyond:** nebulae, the Milky Way and its black hole, and 46,780 other galaxies.
+- **Passes to see:** when the Space Station, Tiangong or Hubble crosses your night sky, with calendar reminders.
+- **Share:** save a picture of any view, send a link to it, or put it on your own website.
 
 Built with TypeScript, Three.js, satellite.js and Vite.
 
@@ -41,6 +43,7 @@ npm run dev     # http://localhost:5173
 | `npm run build` | Builds the site into `dist/` |
 | `npm test` | Tests the code |
 | `npm run test:data` | Checks the downloaded data |
+| `npm run cards` | Makes share pictures for new pages |
 
 ## Deployment
 
@@ -61,6 +64,7 @@ The deployed site also publishes its data as CSV and JSON. `/api/` has the docum
 ## Documentation
 
 - [Notes](docs/NOTES.md): how it works, accuracy and known limits
+- [Adding a page](docs/NOTES.md#pages-of-their-own): pages such as `/voyager-1/`
 - [Credits](CREDITS.md): data and image sources, with their licences
 - [`src/config.ts`](src/config.ts): settings
 

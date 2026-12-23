@@ -1,5 +1,5 @@
 /** The side panel on a desk, the bottom sheet on a phone. One view at a time. */
-import { $, fill, clock, coord, esc, glyph, icon, km, light, num, span } from './dom.ts';
+import { $, fill, clock, coord, esc, glyph, icon, km, light, num, saveFile, span } from './dom.ts';
 import {
   app,
   current,
@@ -27,6 +27,7 @@ import {
   on,
   over,
   applyFilters,
+  arriving,
   fetchOrbits,
   select,
   setSatellites,
@@ -39,6 +40,7 @@ import {
   toDeep,
   toEarth,
   toast,
+  viewNow,
   wholeSystem,
   type Row,
   watch,
@@ -46,6 +48,7 @@ import {
   watchTrip,
 } from './app.ts';
 import { keep } from './options.ts';
+import { SITE, showWords } from './pages.ts';
 import { isPast, lastDay } from './space.ts';
 import { kindOfPlanet, mild } from './exo.ts';
 import { tempOf } from './stars.ts';
@@ -66,6 +69,7 @@ import { openSearch } from './overlays.ts';
 import { BODIES, MAP_NOTE } from './bodies.ts';
 import { CRAFT_MODEL } from './deep-meta.ts';
 import { layoutSheet, sheetTo } from './sheet.ts';
+import { DAYS, WATCH, ahead, calendar, cityCalendars, sightings, type Sighting } from './sightings.ts';
 
 let page: 'main' | 'filters' = 'main',
   shown = 40,
@@ -86,6 +90,7 @@ const swap = (html: string, key: string) => {
     void v.offsetWidth;
     v.classList.add('in');
   }
+  showWords(v, viewNow());
   const s = v.querySelector('.scroll');
   if (s) s.scrollTop = sc;
   if (f && !kept) (v.querySelector(`[data-f="${CSS.escape(f)}"]`) as HTMLElement | null)?.focus();
@@ -212,10 +217,17 @@ function main(): void {
     `${head()}${place ? `<p class="sub">${coord(state.place!.lat, state.place!.lon)}</p>` : ''}
   <div class="counts"><button type="button" data-tab="0" data-f="c0" aria-pressed="${state.tab === 0}"><b id="ca">${num(g.a.length)}</b>${place ? 'in range' : 'directly above'}</button><button type="button" data-tab="1" data-f="c1" aria-pressed="${state.tab === 1}"><b id="cb">${num(g.b.length)}</b>${place ? 'you could spot' : 'nearby'}</button></div>
   ${!place && state.tab === 1 ? `<div class="reach"><label for="rng"><span>Distance from the border</span><output id="rngo">${num(state.range)} km</output></label><input id="rng" data-f="rng" type="range" min="50" max="2000" step="50" value="${state.range}"></div>` : ''}
-  ${place ? `<div class="acts" style="margin:14px 0 2px"><button class="btn main" type="button" data-do="look" data-f="look">${icon('eye')}${app.globe.mode === 'sky' ? 'Back to the globe' : 'Look up at your sky'}</button></div>` : ''}${tools()}${chips()}
+  ${place ? `<div class="acts" style="margin:14px 0 2px"><button class="btn main" type="button" data-do="look" data-f="look">${icon('eye')}${app.globe.mode === 'sky' ? 'Back to the globe' : 'Look up at your sky'}</button></div>${state.tab === 0 ? nextToSee() : ''}` : ''}${tools()}${chips()}
   <div class="scroll" id="rows">${rows()}</div>${innerWidth < 761 ? '' : foot()}`,
     'main' + state.scope,
   );
+}
+/** Leads from the long list of everything overhead to the few that are worth a look. */
+function nextToSee(): string {
+  const s = toSee()?.[0];
+  return s
+    ? `<button class="link" type="button" data-do="tosee" data-f="tosee">${icon('calendar')}Next to see: ${s.name}, ${hourOf(s.from)}</button>`
+    : '';
 }
 const loadText = () => (app.bytes ? `Loading orbits, ${num(app.bytes / 1e6, 1)} MB so far` : 'Loading orbits');
 function rows(): string {
@@ -239,6 +251,7 @@ function rows(): string {
       h = `<p class="note">Nothing is ${state.tab ? 'nearby' : `directly above ${esc(scopeName())}`} at this moment.${nx ? ` ${esc(nx.s.name)} arrives in ${clock((nx.t0 - t) / 1000)}.` : ''}</p>`;
     }
   }
+  if (place && state.tab === 1) h = `${worth()}<h2>Right now</h2>${h}`;
   if (place && state.tab === 1 && n)
     h +=
       '<p class="quiet" style="margin:4px 0 6px">From CelesTrak’s list of the brightest objects, in sunlight while your sky is dark.</p>';
@@ -262,6 +275,52 @@ function rows(): string {
     h += `<p class="quiet" style="margin:14px 0 24px">The ring on the globe shows how far away a satellite 550 km up can be and still be in range: ${num(footprint(550, state.minEl))} km.</p>`;
   if (innerWidth < 761) h += foot();
   return h;
+}
+
+// ---------- passes to see ----------
+/** For one place at a time, and again each hour. Null when the orbits needed are missing. */
+let seeing = { key: '', list: null as Sighting[] | null };
+function toSee(): Sighting[] | null {
+  const p = state.place!,
+    now = Date.now(),
+    key = [p.lat, p.lon, app.fetchedAt, Math.floor(now / 36e5)].join();
+  if (seeing.key !== key) {
+    const a = ahead(app.sats, now - 6e5);
+    seeing = { key, list: a.courses.length ? sightings(a, p.lat, p.lon) : null };
+  }
+  return seeing.list && seeing.list.filter((s) => s.to > now);
+}
+const hourOf = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+/** The calendar of the nearest big city, which keeps itself up to date. */
+function subscribe(): string {
+  const p = state.place!,
+    far = (c: { 3: number; 4: number }) => Math.hypot(c[3] - p.lat, (c[4] - p.lon) * Math.cos(p.lat * (Math.PI / 180))) * 111,
+    [file, c] = [...cityCalendars(app.cities)].reduce((a, b) => (far(b[1]) < far(a[1]) ? b : a), ['', [, , , 1e9, 0]] as any);
+  if (!file || far(c) > 60) return '';
+  const url = `${SITE.replace(/^https?:/, 'webcal:')}passes/${file}.ics`,
+    to = (href: string, t: string) => `<a href="${esc(href)}" target="_blank" rel="noopener">${t}</a>`;
+  return `<p class="quiet">To have new passes appear by themselves, subscribe to the ${esc(c[0])} calendar in ${to(url, 'Apple Calendar or Outlook')}, or in ${to(`https://calendar.google.com/calendar/render?cid=${encodeURIComponent(url)}`, 'Google Calendar')}.</p>`;
+}
+function worth(): string {
+  const l = toSee();
+  if (!l) return '';
+  const away = Math.abs(state.place!.lon / 15 + new Date().getTimezoneOffset() / 60) > 3;
+  return `<h2>Worth going out for <small>next ${DAYS} days</small></h2>${
+    l.length
+      ? l
+          .map(
+            (s, i) =>
+              `<button class="row two see" type="button" data-cal="${i}" data-f="see${i}" title="Add to your calendar"><span class="nm">${s.name}<small>${s.high}° high, from the ${s.rise}</small></span><span class="cd">${hourOf(s.from)}</span>${icon('calendar')}</button>`,
+          )
+          .join('') +
+        `<p class="quiet">Tap one to add it to your calendar, with a reminder 10 minutes before.${away ? ' Times are in your own time zone.' : ''}</p>${l.length > 1 ? `<button class="link" type="button" data-do="calall" data-f="calall">${icon('calendar')}Add all ${l.length}</button>` : ''}`
+      : '<p class="note">The Space Station, Tiangong and Hubble don’t pass high in a dark sky here in that time.</p>'
+  }${subscribe()}`;
+}
+function toCalendar(l: Sighting[]): void {
+  const n = state.place!.name;
+  saveFile(new Blob([calendar(l, /^(you|this spot)$/.test(n) ? '' : n, SITE)], { type: 'text/calendar' }), 'overhead-passes.ics');
+  toast('Open the file to add it to your calendar.');
 }
 
 // ---------- satellite ----------
@@ -318,13 +377,14 @@ async function pass(): Promise<void> {
   }
   const p = state.place!,
     r = nextPass(p.lat, p.lon),
-    f = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
     nm = p.name === 'you' ? 'you' : p.name;
   passText = !r
     ? `<p class="note">It doesn’t climb more than 10° above the horizon at ${esc(nm === 'you' ? 'your location' : nm)} in the next two days.</p>`
     : r.always
       ? `<p class="note">It is above ${esc(nm)} now, ${compassless(r.azRise)}, and stays in range.</p>`
-      : `<p class="note"><b style="font-weight:500;color:var(--ink)">${r.rise <= state.time + 1000 ? 'Passing now' : f(r.rise)}</b>, for ${clock((r.set - Math.max(r.rise, state.time)) / 1000)} min. Rises in the ${r.azRise}, peaks at ${Math.round(r.max)}°, sets in the ${r.azSet}. ${r.seen ? 'In sunlight while the sky is dark, so it may be visible.' : 'Not lit against a dark sky, so you won’t see it.'}</p>`;
+      : `<p class="note"><b style="font-weight:500;color:var(--ink)">${r.rise <= state.time + 1000 ? 'Passing now' : hourOf(r.rise)}</b>, for ${clock((r.set - Math.max(r.rise, state.time)) / 1000)} min. Rises in the ${r.azRise}, peaks at ${Math.round(r.max)}°, sets in the ${r.azSet}. ${r.seen ? 'In sunlight while the sky is dark, so it may be visible.' : 'Not lit against a dark sky, so you won’t see it.'}</p>`;
+  if (WATCH.some((w) => w.id === app.sats[state.selected]?.id))
+    passText += `<button class="link" type="button" data-do="tosee">${icon('calendar')}Passes you can see</button>`;
   if ($('passo')) $('passo').innerHTML = passText;
   layoutSheet();
 }
@@ -1081,6 +1141,7 @@ function galaxy(i: number): void {
 
 // ---------- wiring ----------
 export function draw(): void {
+  if (arriving()) return;
   if (state.view === 'galaxies') return galaxies();
   if (state.view === 'stars') return stars();
   if (state.view === 'deep') return space();
@@ -1121,7 +1182,7 @@ function tick(): void {
   $('ca').textContent = num(current.a.length);
   $('cb').textContent = num(current.b.length);
   const r = $('rows');
-  if (r.querySelector('.row:active')) return;
+  if (r.querySelector(':is(button, a):active')) return;
   const f = r.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.f : '',
     h = rows();
   if (r.dataset.h !== h) {
@@ -1177,6 +1238,7 @@ export function initPanel(): void {
     const d = t.dataset;
     if (d.sat) return select(+d.sat);
     if (d.body) return void toDeep(d.body);
+    if (d.cal) return toCalendar([toSee()![+d.cal]]);
     if (d.tab) {
       state.tab = +d.tab as 0 | 1;
       shown = 40;
@@ -1272,6 +1334,13 @@ export function initPanel(): void {
         return setFollow(!state.follow);
       case 'pass':
         return void pass();
+      case 'tosee':
+        if (state.selected >= 0) select(-1);
+        if (state.scope !== 'place') setPlace(state.place);
+        state.tab = 1;
+        return draw();
+      case 'calall':
+        return toCalendar(toSee()!);
       case 'look':
         lookUp(app.globe.mode !== 'sky');
         if (innerWidth < 761) sheetTo(app.globe.mode === 'sky' ? 'peek' : 'half');

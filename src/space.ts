@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { Body } from 'astronomy-engine';
 import { BODIES, type BodyDef } from './bodies.ts';
-import { CRAFT_MODEL } from './deep-meta.ts';
+import { CRAFT_MODEL, DISH } from './deep-meta.ts';
 import { D2R, gmst } from './astro.ts';
 import { axes, earthTurn } from './turn.ts';
 import { loadAsteroids, loadBelt, loadCraft, loadMoons, type Craft } from './data.ts';
@@ -55,7 +55,15 @@ void main(){vec4 mv=viewMatrix*vec4(position+uO,1.);vF=f;vD=-mv.z;gl_Position=pr
 const pathFrag = /* glsl */ `uniform vec3 uCol;uniform float uA,uPhase,uNear;varying float vF,vD;void main(){float b=1.-fract(uPhase-vF);gl_FragColor=vec4(uCol*(.10+.90*pow(b,2.6))*uA*smoothstep(uNear*.4,uNear*2.2,vD),1.);}`;
 const trailVert = /* glsl */ `attribute float t;varying float vT;varying vec3 vP;void main(){vT=t;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const trailFrag = /* glsl */ `uniform vec3 uCol,uHere;uniform float uNow,uSpan;varying float vT;varying vec3 vP;void main(){float b=clamp(1.-(uNow-vT)/uSpan,0.,1.);gl_FragColor=vec4(uCol*(.10+.75*pow(b,1.6))*smoothstep(.017,.045,distance(vP,uHere)),1.);}`;
-const beamFrag = /* glsl */ `uniform vec3 uHere;varying vec3 vP;varying float vT;void main(){gl_FragColor=vec4(vec3(.045,.11,.27)*smoothstep(.017,.05,distance(vP,uHere))+vT*0.,1.);}`;
+/**
+ * The radio link home: a steady line with a soft light that glides along it towards the Earth. The glide is measured on the screen, because
+ * the line runs from metres to billions of kilometres away and would otherwise race or stand still.
+ */
+const beamVert = /* glsl */ `uniform vec3 uFrom,uAim;varying vec4 vC;varying vec2 vA,vD;
+void main(){float wide=projectionMatrix[1][1]/projectionMatrix[0][0];mat4 m=projectionMatrix*viewMatrix;vec4 a=m*vec4(uFrom,1.),d=m*vec4(uAim,0.);
+vA=a.xy/a.w*vec2(wide,1.);vD=normalize((d.xy*a.w-a.xy*d.w)*vec2(wide,1.)+1e-9);vC=m*vec4(position,1.);gl_Position=vC;vC.x*=wide;}`;
+const beamFrag = /* glsl */ `uniform float uGlide,uGlow;varying vec4 vC;varying vec2 vA,vD;
+void main(){float s=dot(vC.xy/vC.w-vA,vD)/1.5,b=pow(.5+.5*cos(6.28318*(s-uGlide)),7.)*uGlow;gl_FragColor=vec4(vec3(.07,.155,.34)+vec3(.40,.60,.92)*b,1.);}`;
 
 export interface Live {
   def: BodyDef;
@@ -126,8 +134,7 @@ export class Space {
   private trail: THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private trailT: number[] = [];
   private trailAbs = new Float64Array(0);
-  private beam: THREE.Line;
-  private pulse: THREE.Points;
+  private beam: THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private marks: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private dots: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private model: THREE.Group | null = null;
@@ -308,15 +315,14 @@ export class Space {
     this.beam = new THREE.Line(
       new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((NEAR + 1) * 3), 3)),
       new THREE.ShaderMaterial({
-        uniforms: { uHere: this.here },
-        vertexShader: trailVert,
+        uniforms: { uFrom: { value: new V() }, uAim: { value: new V() }, uGlide: { value: 0 }, uGlow: { value: 1 } },
+        vertexShader: beamVert,
         fragmentShader: beamFrag,
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     );
-    this.beam.geometry.setAttribute('t', new THREE.Float32BufferAttribute(new Float32Array(NEAR + 1), 1));
     const pts = (n: number) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -336,11 +342,8 @@ export class Space {
         }),
       );
     };
-    this.pulse = pts(1);
     this.marks = pts(64);
     this.dots = pts(BODIES.length);
-    (this.pulse.geometry.attributes.sz as THREE.BufferAttribute).setX(0, 9);
-    this.pulse.visible = false;
     this.trail.visible = this.beam.visible = false;
     const tints: Record<string, number> = {
         sun: 0xffe2b0,
@@ -362,7 +365,6 @@ export class Space {
     for (const [o, r] of [
       [this.trail, 4],
       [this.beam, 4],
-      [this.pulse, 5],
       [this.marks, 4],
       [this.dots, 4],
     ] as const) {
@@ -737,7 +739,7 @@ export class Space {
       this.scene.remove(this.model);
       this.model = null;
     }
-    this.trail.visible = this.beam.visible = this.pulse.visible = false;
+    this.trail.visible = this.beam.visible = false;
     this.trailT = [];
     const c = this.craft.find((k) => k.id === id);
     if (!c) return;
@@ -887,19 +889,21 @@ export class Space {
       }
       this.drawTrail(p, dd);
       this.trail.material.uniforms.uNow.value = dd;
-      this.beam.visible = this.pulse.visible = live && this.far > 0.5;
+      this.beam.visible = live && this.far > 0.5;
       if (live) {
-        const b = this.beam.geometry.attributes.position as THREE.BufferAttribute;
+        const b = this.beam.geometry.attributes.position as THREE.BufferAttribute,
+          dish = this.model && DISH[this.modelExact ? CRAFT_MODEL[cr.id] : 'generic'];
+        if (dish) p.add(new V(...dish).multiplyScalar(this.size(cr.id)).applyQuaternion(this.model!.quaternion));
         for (let k = 0; k <= NEAR; k++) {
           const f = k ? 2 ** (k - NEAR) : 0;
           b.setXYZ(k, p.x + (e.x - p.x) * f, p.y + (e.y - p.y) * f, p.z + (e.z - p.z) * f);
         }
         b.needsUpdate = true;
-        const f = this.reduced ? 0.5 : (now / 5200) % 1,
-          s = Math.sin(Math.PI * f);
-        this.pulse.position.copy(p).lerp(e, f);
-        (this.pulse.geometry.attributes.tint as THREE.BufferAttribute).setXYZ(0, s, s * 1.1, s * 1.3);
-        (this.pulse.geometry.attributes.tint as THREE.BufferAttribute).needsUpdate = true;
+        const u = this.beam.material.uniforms;
+        u.uFrom.value.copy(p);
+        u.uAim.value.copy(e).sub(p).normalize();
+        u.uGlide.value = (now / 5000) % 1;
+        u.uGlow.value = this.reduced ? 0 : 1;
       }
     }
     void stars;

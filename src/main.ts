@@ -36,17 +36,22 @@ import {
   toEarth,
   togglePlay,
   upFrom,
+  viewNow,
   watch,
   watchTrip,
   wholeSystem,
 } from './app.ts';
 import { openAbout } from './about.ts';
-import { closeSearch, openSearch, share } from './overlays.ts';
+import { closeSearch, closeShare, openSearch, share } from './overlays.ts';
 import { initPanel, tapGround, draw } from './panel.ts';
 import { initScale, initTime } from './timebar.ts';
 import { initSheet, layoutSheet } from './sheet.ts';
 import { labels, words } from './labels.ts';
+import { savePicture } from './picture.ts';
 import { choices, keep } from './options.ts';
+import { EMBED } from './embed.ts';
+import { initFramed } from './framed.ts';
+import { HERE, showWords } from './pages.ts';
 import { over } from './app.ts';
 import { state } from './state.ts';
 import { GAL, HOLE, SPOT } from './galactic.ts';
@@ -71,11 +76,12 @@ const bar = (id: string, ic: string, t: string, more = '') =>
 function nav(): void {
   $('nav').innerHTML =
     bar('n-search', 'search', 'Search') +
-    bar('n-1', 'planet', 'Solar System') +
+    bar('t-image', 'camera', 'Save', ' title="Save a picture of this view (P)"') +
     bar('n-hud', 'eyeoff', 'Hide', ' title="Hide the controls (H)"');
   $('n-search').onclick = () => openSearch();
+  $('t-image').setAttribute('aria-label', 'Save image');
+  $('t-image').onclick = () => void savePicture();
   $('n-hud').onclick = () => hud(document.body.dataset.hud === 'off');
-  ways();
 }
 function ways(): void {
   const v = NEXT[state.view],
@@ -87,51 +93,65 @@ function ways(): void {
   e.setAttribute('aria-label', t);
   e.onclick = go;
 }
-/** What you can do with the view itself, in a second row under the first. */
+/** The rows under the first. The way to the next place has the last to itself, because its name changes and some are long. */
 function tools(): void {
   $('tools').innerHTML =
     bar('t-opts', 'sliders', 'Options', ' aria-haspopup="dialog" aria-expanded="false"') +
-    bar('t-share', 'share', 'Share', ' title="Copy a link to this view"') +
-    bar('t-about', 'info', 'About');
+    bar('t-share', 'share', 'Share', ' aria-haspopup="dialog" aria-expanded="false"') +
+    bar('t-about', 'info', 'About') +
+    bar('n-1', 'planet', 'Solar System');
+  ways();
   $('t-opts').onclick = options;
-  $('t-share').onclick = () => void share();
+  $('t-share').onclick = () => {
+    closeOptions();
+    share();
+  };
   $('t-about').onclick = () => {
     closeOptions();
+    closeShare();
     openAbout();
   };
 }
-/** With the controls away, the eye waits past the right-hand edge. `ready` once the pointer has left that side, or it would never get out. */
+/** With the controls away, the buttons wait past the right-hand edge. `ready` once the pointer has left that side, or they would never get out. */
 const EDGE = 130;
 let ready = false,
   told = false,
   eyeT = 0;
-const eye = (on: boolean) => {
+const near = (on: boolean) => {
   clearTimeout(eyeT);
-  $('n-hud').classList.toggle('in', on);
+  // a box opened from one of the buttons keeps them there
+  document.body.toggleAttribute('data-near', on || !!($('opts') || $('share')));
 };
 addEventListener('pointermove', (e: PointerEvent) => {
   if (document.body.dataset.hud !== 'off' || e.pointerType === 'touch' || e.buttons) return;
-  const side = e.clientX > innerWidth - EDGE;
+  // once they are out, all of them can be reached
+  const shown = () => document.body.hasAttribute('data-near'),
+    were = shown(),
+    reach = were ? Math.max($('nav').offsetWidth, $('tools').offsetWidth) + 70 : EDGE,
+    side = e.clientX > innerWidth - reach;
   if (!side) ready = true;
-  eye(side && ready);
+  near(side && ready);
+  // a button the keyboard had reached would hold them there
+  if (were && !shown()) document.querySelector<HTMLElement>(':is(#nav, #tools) :focus')?.blur();
 });
 document.documentElement.addEventListener('pointerleave', () => {
   ready = true;
-  eye(false);
+  near(false);
 });
-/** Fingers cannot hover, so a touch anywhere brings it back for a moment. */
+/** Fingers cannot hover, so a touch anywhere brings them back for a moment. */
 addEventListener('pointerdown', (e: PointerEvent) => {
   if (document.body.dataset.hud !== 'off' || e.pointerType !== 'touch') return;
-  eye(true);
-  eyeT = window.setTimeout(eye, 3000, false);
+  near(true);
+  eyeT = window.setTimeout(near, 3000, false);
 });
 /** Clear away the controls. The name stays, and so do the labels on the scene, which have a switch of their own in Options. */
 function hud(show: boolean): void {
   const b = $('n-hud'),
     t = show ? 'Hide' : 'Show';
   closeOptions();
+  closeShare();
   ready = false;
-  eye(false);
+  near(false);
   document.body.dataset.hud = show ? 'on' : 'off';
   b.innerHTML = `${icon(show ? 'eyeoff' : 'eye')}<span class="t">${t}</span>`;
   b.setAttribute('aria-label', `${t} the controls`);
@@ -142,7 +162,11 @@ function hud(show: boolean): void {
   (document.activeElement as HTMLElement | null)?.blur?.();
   if (told) return;
   told = true;
-  toast(matchMedia('(hover: none)').matches ? 'Touch the picture to get the controls back.' : 'Move to the right-hand side to get the controls back.');
+  toast(
+    matchMedia('(hover: none)').matches
+      ? 'Touch the picture to get the controls back.'
+      : 'Move to the right-hand side to get the controls back.',
+  );
 }
 
 // ---------- view options ----------
@@ -268,6 +292,7 @@ function paint(): void {
 /** A small window that stays open, so each switch can be seen working. */
 function options(): void {
   if ($('opts')) return closeOptions();
+  closeShare();
   const e = document.createElement('section');
   e.id = 'opts';
   e.setAttribute('role', 'dialog');
@@ -289,10 +314,19 @@ function options(): void {
     draw();
   };
 }
-/** Put back what was chosen on an earlier visit. */
+/** Views that would look empty with a switch off. */
+const NEEDS: Record<string, RegExp> = {
+  satellites: /^(?!space|stars|galaxies)./,
+  passing: /^spaceX(passes|near)/,
+  landings: /^spaceXsites/,
+  nebulae: /^galaxiesXw/,
+};
+/** Put back what was chosen on an earlier visit, except where it would hide what this link is about. */
 function recall(): void {
-  const was = choices();
-  for (const [, l] of SWITCHES) for (const [id, , on, set] of l) if (id in was && was[id] !== on()) set(was[id]);
+  const was = choices(),
+    view = viewNow();
+  for (const [, l] of SWITCHES)
+    for (const [id, , on, set] of l) if (id in was && was[id] !== on() && !(on() && NEEDS[id]?.test(view))) set(was[id]);
 }
 function closeOptions(): void {
   const o = $('opts');
@@ -307,7 +341,10 @@ function closeOptions(): void {
 addEventListener('keydown', (e: KeyboardEvent) => {
   const t = e.target as HTMLElement,
     typing = /INPUT|SELECT|TEXTAREA/.test(t.tagName) && (t as HTMLInputElement).type !== 'range';
+  // an embedded map leaves the other keys to the page around it
+  if (EMBED && !/^(Arrow\w+|[-+=_ ])$/.test(e.key)) return;
   if (e.key === 'Escape') {
+    if ($('share')) return closeShare();
     if ($('opts') && $('search').hidden) return closeOptions();
     if (document.body.dataset.hud === 'off' && $('search').hidden) return hud(true);
     if (!$('search').hidden) return closeSearch();
@@ -387,6 +424,9 @@ addEventListener('keydown', (e: KeyboardEvent) => {
     case 'V':
       if (document.body.dataset.hud === 'off') hud(true);
       return options();
+    case 'p':
+    case 'P':
+      return void savePicture();
     case 'h':
     case 'H':
       return hud(document.body.dataset.hud === 'off');
@@ -523,8 +563,14 @@ const able = (() => {
   }
 })();
 if (!able) {
-  $('view').innerHTML =
-    '<h1>The globe can’t be drawn here</h1><p class="note">This browser has 3D graphics (WebGL 2) turned off or doesn’t support it. Turn on hardware acceleration in the browser’s settings, or open this page in a current version of Chrome, Safari, Firefox or Edge.</p>';
+  const why =
+    '<p class="note">This browser has 3D graphics (WebGL 2) turned off or doesn’t support it. Turn on hardware acceleration in the browser’s settings, or open this page in a current version of Chrome, Safari, Firefox or Edge.</p>';
+  // a page of its own still has its text and numbers to read
+  if (HERE) $('view').firstElementChild!.insertAdjacentHTML('afterend', why);
+  else {
+    $('view').innerHTML = '<h1>The globe can’t be drawn here</h1>' + why;
+    showWords($('view'), HERE);
+  }
   for (const id of ['time', 'scale', 'nav']) $(id).hidden = true;
   throw new Error('WebGL 2 is not available');
 }
@@ -539,6 +585,7 @@ on('view', () => {
   tip.classList.remove('on');
 });
 initPanel();
+if (EMBED) initFramed();
 $('brand').onclick = () => {
   if (app.globe.mode === 'sky') lookUp(false);
   if (state.selected >= 0) select(-1);
@@ -547,7 +594,7 @@ $('brand').onclick = () => {
   setWhole(state.view === 'earth');
 };
 const boot = start();
-recall();
+if (!EMBED) recall();
 app.cosmos.onTap = tap;
 app.cosmos.onHover = hover;
 layoutSheet();

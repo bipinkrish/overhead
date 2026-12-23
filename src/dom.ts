@@ -48,6 +48,8 @@ const P: Record<string, string> = {
   globe:
     '<circle cx="9" cy="9" r="6.7"/><path d="M2.5 9h13M9 2.3c2.2 2 3 4.3 3 6.7s-.8 4.7-3 6.7c-2.2-2-3-4.3-3-6.7s.8-4.7 3-6.7"/>',
   share: '<path d="M9 11.4V2.6M5.9 5.5 9 2.4l3.1 3.1M5.6 7.9H4.2v7.4h9.6V7.9h-1.4"/>',
+  link: '<path d="M7.6 10.4a3 3 0 0 0 4.3 0l2.6-2.6a3 3 0 0 0-4.3-4.3l-1 1M10.4 7.6a3 3 0 0 0-4.3 0L3.5 10.2a3 3 0 0 0 4.3 4.3l1-1"/>',
+  code: '<path d="M6 5 2 9l4 4M12 5l4 4-4 4"/>',
   info: '<circle cx="9" cy="9" r="6.7"/><path d="M9 8.3v4M9 5.7v.1"/>',
   more: '<path d="M4 9h.01M9 9h.01M14 9h.01" stroke-width="2.4"/>',
   x: '<path d="m4 4 10 10M14 4 4 14"/>',
@@ -66,6 +68,8 @@ const P: Record<string, string> = {
     '<circle cx="9" cy="9" r="1.6" fill="currentColor"/><path d="M9 5.2c3.2-.9 6.3.9 6.6 3.9.2 2-1 3.7-2.6 4.6M9 12.8c-3.2.9-6.3-.9-6.6-3.9-.2-2 1-3.7 2.6-4.6"/>',
   stars:
     '<path d="M3 13.5 7 6l4.5 3L15 3.5"/><circle cx="3" cy="13.5" r="1.2"/><circle cx="7" cy="6" r="1.2"/><circle cx="11.5" cy="9" r="1.2"/><circle cx="15" cy="3.5" r="1.2"/>',
+  calendar: '<path d="M2.8 4.2h12.4v11H2.8zM2.8 7.6h12.4M6 2.4v3M12 2.4v3"/>',
+  camera: '<path d="M2.2 5.3h3l1.3-2h5l1.3 2h3v9H2.2z"/><circle cx="9" cy="9.6" r="2.7"/>',
   eye: '<path d="M1.5 9S4.5 4 9 4s7.5 5 7.5 5-3 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.1"/>',
   filter: '<path d="M2.5 5h13M5 9h8M7.5 13h3"/>',
 };
@@ -83,6 +87,15 @@ const G = [
 ];
 export const glyph = (p: number, color: string) =>
   `<svg class="gl" viewBox="0 0 10 10" style="color:${color}" stroke="currentColor" aria-hidden="true">${G[p]}</svg>`;
+
+/** Hand someone a file to keep. */
+export function saveFile(file: Blob, name: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
 
 const nf = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }),
   n1 = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
@@ -104,6 +117,9 @@ export function span(ms: number): string {
   const d = Math.floor(h / 24);
   return h % 24 ? `${d} d ${h % 24} h` : `${d} ${d === 1 ? 'day' : 'days'}`;
 }
+/** The clock's time in words, such as 23 Dec 2026, 16:13 UTC. */
+export const utc = (ms: number) =>
+  `${new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
 export const coord = (la: number, lo: number) =>
   `${Math.abs(la).toFixed(1)}° ${la >= 0 ? 'N' : 'S'}, ${Math.abs(lo).toFixed(1)}° ${lo >= 0 ? 'E' : 'W'}`;
 export function km(v: number): string {

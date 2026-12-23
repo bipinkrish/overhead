@@ -1,0 +1,5 @@
+Share pictures of the pages in pages/list.ts: views of the map itself with a title, made by scripts/cards.mjs. What they show keeps its own terms, listed in ../tex, ../wonders and ../models.
+
+mars-landings.jpg, moon-landings.jpg  maps by Solar System Scope, CC BY 4.0
+trifid-nebula.jpg  Trifid Nebula: Hewholooks, CC BY-SA 3.0, by way of Stellarium. Close-up inside it: NASA, ESA, STScI, J. DePasquale, CC BY 4.0. This picture is under CC BY-SA 3.0 too
+voyager-1.jpg, voyager-2.jpg, james-webb.jpg, iss.jpg  models by NASA

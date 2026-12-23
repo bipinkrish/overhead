@@ -87,7 +87,7 @@ export const activeCount = (f: Filters) =>
 const ST = Object.keys(STATUS);
 /** Star numbers change whenever the catalogue is rebuilt, so links use names. The app fills this in. */
 export const starLink = { write: (_body: string) => '', far: (_body: string) => '' };
-export function encode(norad: number | null): string {
+export function encode(norad: number | null, timed = !state.live): string {
   const f = state.filters,
     t: string[] = [];
   if (state.view === 'deep') t.push('space' + (state.body ? 'X' + state.body.replace(/[^a-z0-9]/gi, '') : ''));
@@ -121,7 +121,7 @@ export function encode(norad: number | null): string {
     if (norad) t.push('n' + norad);
     if (norad && state.follow) t.push('f');
   }
-  if (!state.live) t.push('t' + Math.round(state.time / 60000).toString(36));
+  if (timed) t.push('t' + Math.round(state.time / 60000).toString(36));
   return t.join('-');
 }
 export function decode(hash: string): { norad: number | null; body: string } {

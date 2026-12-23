@@ -30,7 +30,23 @@ export function labels(now: number): void {
   const box = $('labels');
   if (box.hidden === words.on) box.hidden = !words.on;
   if (!words.on) return;
-  const bare = document.body.dataset.hud === 'off';
+  let n = 0;
+  for (const t of placed(document.body.dataset.hud === 'off')) {
+    let e = pool[n++];
+    if (!e) {
+      e = document.createElement('span');
+      box.append(e);
+      pool.push(e);
+    }
+    if (e.textContent !== t.text) e.textContent = t.text;
+    if (e.className !== t.cls) e.className = t.cls;
+    e.style.transform = `translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translateX(-50%)`;
+    e.style.opacity = '1';
+  }
+  for (let i = n; i < pool.length; i++) pool[i].style.opacity = '0';
+}
+/** The words that fit, the most important first. x is the middle of each and y its top. `bare` when no panel or buttons are in the way. */
+export function placed(bare: boolean): { text: string; cls: string; x: number; y: number }[] {
   const out: T[] = [],
     g = app.globe,
     c = app.cosmos,
@@ -99,8 +115,8 @@ export function labels(now: number): void {
     }
   }
   out.sort((a, b) => b.rank - a.rank);
-  const used: [number, number, number, number][] = [];
-  let n = 0;
+  const used: [number, number, number, number][] = [],
+    fit: ReturnType<typeof placed> = [];
   const tb = $('tools').getBoundingClientRect(),
     panel = W > 760 && !bare ? $('panel').getBoundingClientRect() : null,
     lim = bare ? H - 24 : W > 760 ? H - 84 : $('panel').getBoundingClientRect().top - 62;
@@ -114,18 +130,7 @@ export function labels(now: number): void {
     if (!bare && x < tb.right && x + w > tb.left && y < tb.bottom && y + 18 > tb.top) continue;
     if (used.some((u) => x < u[2] && x + w > u[0] && y < u[3] && y + 18 > u[1])) continue;
     used.push([x - 4, y - 2, x + w + 4, y + 20]);
-    let e = pool[n];
-    if (!e) {
-      e = document.createElement('span');
-      $('labels').append(e);
-      pool.push(e);
-    }
-    if (e.textContent !== t.text) e.textContent = t.text;
-    if (e.className !== t.cls) e.className = t.cls;
-    e.style.transform = `translate(${t.x.toFixed(1)}px,${y.toFixed(1)}px) translateX(-50%)`;
-    e.style.opacity = '1';
-    n++;
-    if (n > 70) break;
+    if (fit.push({ text: t.text, cls: t.cls, x: t.x, y }) > 70) break;
   }
-  for (let i = n; i < pool.length; i++) pool[i].style.opacity = '0';
+  return fit;
 }
