@@ -6,6 +6,7 @@ import { $, esc, glyph, icon, num } from './dom.ts';
 import { linkWords, app, toast } from './app.ts';
 import { BODIES } from './bodies.ts';
 import { PURPOSES, type Sat } from './catalog.ts';
+import { giveBack } from './fold.ts';
 import { goalOf, openThing, type Thing } from './goal.ts';
 import { SITE } from './pages.ts';
 import { state } from './state.ts';
@@ -376,11 +377,9 @@ addEventListener('pointerdown', (e) => {
 export function closeShare(): void {
   const s = $('share');
   if (!s) return;
-  const had = s.contains(document.activeElement),
-    from = $(s.dataset.of!);
+  const had = s.contains(document.activeElement);
   s.remove();
-  from.setAttribute('aria-expanded', 'false');
-  if (had) from.focus({ preventScroll: true });
+  giveBack(s.dataset.of!, had);
 }
 export function share(): void {
   const way = (id: string, ic: string, name: string, about: string) =>

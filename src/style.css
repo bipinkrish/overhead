@@ -277,12 +277,16 @@ body[data-hud='off']:not([data-near], :has(:is(#nav, #tools) :focus-visible)) :i
 }
 
 /* held up as a window: the sky, what is in the middle of it, and three buttons where the others were */
-#n-pov {
+#n-more,
+#veil {
+  display: none !important;
+}
+#tools #n-pov {
   grid-column: span 2;
   gap: 7px;
-  width: auto !important;
+  width: auto;
   margin: 5px 9px 0;
-  height: 32px !important;
+  height: 32px;
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -291,7 +295,7 @@ body[data-hud='off']:not([data-near], :has(:is(#nav, #tools) :focus-visible)) :i
 #tools:has(#n-install[hidden]) #n-pov {
   grid-column: 1 / -1;
 }
-#n-pov:hover {
+#tools #n-pov:hover {
   border-color: var(--ink3);
 }
 body[data-pov] :is(#panel, #time, #scale, #scrim, #tip, #nav, #tools) {
@@ -1812,10 +1816,97 @@ body:has(#opts, #share) #scale {
     height: 44px;
     color: var(--ink);
   }
+  /* most of them wait behind the three dots, above the sheet once they are out */
+  #top {
+    z-index: 8;
+  }
   #tools {
+    z-index: 7;
     gap: 0;
     top: calc(52px + env(safe-area-inset-top));
     right: 6px;
+    visibility: hidden;
+    transition: visibility 0s 300ms;
+  }
+  #tools::before {
+    content: '';
+    position: absolute;
+    inset: -60px -6px -80px -90px;
+    z-index: -1;
+    background: radial-gradient(farthest-side at 100% 30%, rgba(4, 7, 15, 0.72) 50%, rgba(4, 7, 15, 0));
+    opacity: 0;
+    transition: opacity 240ms 60ms;
+    pointer-events: none;
+  }
+  #tools > * {
+    opacity: 0;
+    transform: translateY(-14px);
+    transition:
+      opacity 180ms,
+      transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1);
+    transition-delay: 100ms; /* the first row goes last */
+  }
+  #tools > :nth-child(n + 4) {
+    transition-delay: 50ms;
+  }
+  #tools > :nth-child(n + 8) {
+    transition-delay: 0ms;
+  }
+  body[data-more] #tools {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  body[data-more] #tools::before {
+    opacity: 1;
+    transition-delay: 0s;
+  }
+  body[data-more] #tools > * {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0ms;
+  }
+  body[data-more] #tools > :nth-child(n + 4) {
+    transition-delay: 50ms;
+  }
+  body[data-more] #tools > :nth-child(n + 8) {
+    transition-delay: 100ms;
+  }
+  #veil {
+    display: block !important;
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    visibility: hidden;
+    touch-action: none;
+    transition: visibility 0s 300ms;
+  }
+  body[data-more] #veil {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  #nav #n-pov span {
+    display: none;
+  }
+  #n-more:not([hidden]) {
+    display: grid !important;
+  }
+  #n-more svg {
+    grid-area: 1 / 1;
+    transition:
+      opacity 200ms,
+      transform 260ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  #n-more svg:first-child {
+    transform: rotate(90deg);
+  }
+  #n-more svg:last-child,
+  body[data-more] #n-more svg:first-child {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  body[data-more] #n-more svg:last-child {
+    opacity: 1;
+    transform: rotate(90deg);
   }
   /* in the sheet's place, and like it */
   #opts,

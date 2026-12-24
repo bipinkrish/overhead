@@ -45,7 +45,8 @@ import { openAbout } from './about.ts';
 import { closeSearch, closeShare, openSearch, share } from './overlays.ts';
 import { initPanel, tapGround, draw } from './panel.ts';
 import { initScale, initTime } from './timebar.ts';
-import { initSheet, layoutSheet, sheetTo } from './sheet.ts';
+import { initSheet, layoutSheet, sheetTo, phone } from './sheet.ts';
+import { deal, fold, initFold } from './fold.ts';
 import { labels } from './labels.ts';
 import { savePicture } from './picture.ts';
 import { pick, pov, stop } from './pov.ts';
@@ -79,7 +80,8 @@ function nav(): void {
   $('nav').innerHTML =
     bar('n-search', 'search', 'Search') +
     bar('t-image', 'camera', 'Save image', 'Save a picture of this view (P)') +
-    bar('n-hud', 'eyeoff', 'Hide', 'Hide the controls (H)');
+    bar('n-hud', 'eyeoff', 'Hide', 'Hide the controls (H)') +
+    `<button type="button" id="n-more" aria-label="More" title="More" aria-expanded="false" aria-controls="tools">${icon('more')}${icon('x')}</button>`;
   $('n-search').onclick = () => openSearch();
   $('t-image').onclick = () => void savePicture();
   $('n-hud').onclick = () => hud(document.body.dataset.hud === 'off');
@@ -95,17 +97,17 @@ function ways(): void {
   e.title = t;
   e.onclick = go;
 }
-/** The rows under the first: this view, then places to go. */
+/** This view, then places to go. fold.ts says which row each button is in. */
 function tools(): void {
   $('tools').innerHTML =
     bar('t-opts', 'sliders', 'Options', undefined, ' aria-haspopup="dialog" aria-expanded="false"') +
     bar('t-share', 'share', 'Share', undefined, ' aria-haspopup="dialog" aria-expanded="false"') +
     bar('t-about', 'info', 'About') +
-    '<hr>' +
+    '<hr id="n-line">' +
     bar('n-me', 'pin', 'Above me', 'What’s above me') +
     bar('n-iss', 'station', 'Space Station', 'Follow the Space Station') +
     bar('n-1', 'planet', 'Solar System') +
-    `<button type="button" id="n-pov" title="Point your phone at the sky to see what is there">${icon('pov')}POV</button>` +
+    `<button type="button" id="n-pov" aria-label="POV" title="Point your phone at the sky to see what is there">${icon('pov')}<span>POV</span></button>` +
     bar(
       'n-install',
       'install',
@@ -132,7 +134,7 @@ function tools(): void {
       closeOptions();
       closeShare();
       go();
-      if (innerWidth < 761) sheetTo('half');
+      if (phone()) sheetTo('half');
     };
   $('t-opts').onclick = () => options();
   $('t-share').onclick = () => {
@@ -167,7 +169,8 @@ addEventListener('pointermove', (e: PointerEvent) => {
   // a button the keyboard had reached would hold them there
   if (were && !shown()) document.querySelector<HTMLElement>(':is(#nav, #tools) :focus')?.blur();
 });
-document.documentElement.addEventListener('pointerleave', () => {
+document.documentElement.addEventListener('pointerleave', (e) => {
+  if (e.pointerType === 'touch') return; // a finger leaves whenever it is lifted
   ready = true;
   near(false);
 });
@@ -190,6 +193,7 @@ function hud(show: boolean): void {
   b.setAttribute('aria-label', `${t} the controls`);
   b.title = `${t} the controls (H)`;
   tip.classList.remove('on');
+  deal();
   layoutSheet();
   if (show) return;
   (document.activeElement as HTMLElement | null)?.blur?.();
@@ -211,6 +215,7 @@ addEventListener('keydown', (e: KeyboardEvent) => {
   if (EMBED && !/^(Arrow\w+|[-+=_ ])$/.test(e.key)) return;
   if (e.key === 'Escape') {
     if (inPov() && $('search').hidden && !$('opts')) return stop();
+    if (fold()) return;
     if ($('share')) return closeShare();
     if ($('opts') && $('search').hidden) return closeOptions();
     if (document.body.dataset.hud === 'off' && $('search').hidden) return hud(true);
@@ -448,6 +453,7 @@ initScale();
 initSheet();
 nav();
 tools();
+initFold();
 on('view', () => {
   ways();
   paint();

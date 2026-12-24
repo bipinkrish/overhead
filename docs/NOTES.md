@@ -18,6 +18,7 @@ How Overhead works, what was checked, and where it falls short.
 | `src/picture.ts` | Save image |
 | `src/pov.ts`, `guide.ts`, `attitude.ts`, `magnet.ts` | POV: the phone as a window, the arrow to what you chose, which way the phone points, and where its compass points |
 | `src/goal.ts` | Anything that can be searched for or opened: how to open it, and which way it lies from where you stand |
+| `src/fold.ts` | The buttons at the top right: all of them, or on a phone most of them behind three dots |
 | `src/switches.ts` | Options, in full on the map and only the sky's switches in POV |
 | `src/install.ts`, `pages/offline.js`, `public/app.webmanifest` | The site as an installed app |
 | `src/embed.ts`, `framed.ts` | The map inside other websites, at `/embed/` |

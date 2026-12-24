@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { $ } from './dom.ts';
 import { app, current } from './app.ts';
 import { D2R } from './astro.ts';
+import { unfolded } from './fold.ts';
 import { world } from './globe.ts';
 import { state } from './state.ts';
 interface T {
@@ -122,7 +123,7 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
   out.sort((a, b) => b.rank - a.rank);
   const used: [number, number, number, number][] = [],
     fit: ReturnType<typeof placed> = [];
-  const tb = $(see ? 'p-goal' : 'tools')?.getBoundingClientRect(),
+  const tb = see || unfolded() ? $(see ? 'p-goal' : 'tools')?.getBoundingClientRect() : null,
     panel = W > 760 && !bare ? $('panel').getBoundingClientRect() : null,
     lim = see ? H - 130 : bare ? H - 24 : W > 760 ? H - 84 : $('panel').getBoundingClientRect().top - 62;
   for (const t of out) {

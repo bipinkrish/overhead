@@ -5,7 +5,7 @@ export type Snap = 'peek' | 'half' | 'full';
 let snap: Snap = 'half',
   y = 0,
   H = 0;
-const phone = () => innerWidth < 761;
+export const phone = () => innerWidth < 761;
 const top = (s: Snap) => {
   const full = innerHeight * 0.92;
   return s === 'full' ? 0 : s === 'half' ? full - innerHeight * 0.47 : full - 178;
@@ -24,7 +24,7 @@ export function layoutSheet(): void {
   }
   if (!phone()) {
     p.style.removeProperty('--y');
-    $('time').style.opacity = $('tools').style.visibility = '';
+    $('time').style.opacity = '';
     const w = innerWidth,
       dx = w > 1500 ? 150 : w > 1000 ? 128 : 100;
     g.offTo = { x: dx, y: 0 };
@@ -46,7 +46,6 @@ function set(v: number): void {
   g.offTo = o;
   $('time').style.opacity = t < innerHeight * 0.3 ? '0' : '1';
   $('time').style.pointerEvents = t < innerHeight * 0.3 ? 'none' : '';
-  $('tools').style.visibility = t < innerHeight * 0.3 ? 'hidden' : '';
 }
 export function initSheet(): void {
   const p = $('panel'),

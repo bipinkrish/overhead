@@ -3,6 +3,7 @@ import { app, setSatellites, setToday, viewNow } from './app.ts';
 import { $, icon } from './dom.ts';
 import { words } from './labels.ts';
 import { choices, keep } from './options.ts';
+import { giveBack } from './fold.ts';
 import { closeShare } from './overlays.ts';
 import { draw } from './panel.ts';
 import { state } from './state.ts';
@@ -178,9 +179,7 @@ export function recall(): void {
 export function closeOptions(): void {
   const o = $('opts');
   if (!o) return;
-  const had = o.contains(document.activeElement),
-    from = $(o.dataset.of!);
+  const had = o.contains(document.activeElement);
   o.remove();
-  from?.setAttribute('aria-expanded', 'false');
-  if (had) from?.focus({ preventScroll: true });
+  giveBack(o.dataset.of!, had);
 }
