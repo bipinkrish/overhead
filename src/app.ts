@@ -338,6 +338,7 @@ export const footprint = (h: number, el: number) => (Math.acos((6371 / (6371 + h
 /** Nothing chosen: the complete Earth and everything in orbit. */
 export function setWhole(fly = true): void {
   state.scope = 'earth';
+  state.tonight = '';
   leaveSky();
   target();
   if (fly) frame();
@@ -347,6 +348,7 @@ export function setWhole(fly = true): void {
 }
 export function setCountry(a3: string, fly = true): void {
   state.scope = 'country';
+  state.tonight = '';
   state.country = a3;
   state.tab = 0;
   leaveSky();
@@ -358,6 +360,18 @@ export function setPlace(p: Place | null, fly = true): void {
   state.tab = 0;
   app.globe.place = p;
   arrive(fly && !!p);
+}
+/** What is above you, or the question where you are. */
+export function aboveMe(): void {
+  if (state.selected >= 0) select(-1);
+  state.tonight = '';
+  setPlace(state.place, !!state.place);
+}
+/** Fly along with the Space Station, as soon as its orbit is here. */
+export function toStation(): void {
+  const s = app.byId.get(25544);
+  if (s && app.phase === 'ready') select(s.i, true);
+  else if (app.phase === 'loading') setTimeout(toStation, 100);
 }
 /** A choice made out in the Solar System first winds the clock back, then flies in. */
 function arrive(fly: boolean): void {
@@ -673,11 +687,12 @@ export const over = (lat: number, lon: number) => countryAt(app.countries, lat, 
 
 // ---------- looking up ----------
 let conWas = false;
-export function lookUp(v: boolean): void {
+/** Up at the sky from your place, towards `at` if given, else to where there is most to see. */
+export function lookUp(v: boolean, at?: { az: number; el: number }): void {
   const g = app.globe;
   if (v && state.place && (app.cosmos.focus !== 'earth' || app.cosmos.distR > 14)) {
     setTimeout(() => {
-      if (state.scope === 'place' && state.view === 'earth') lookUp(true);
+      if (state.scope === 'place' && state.view === 'earth') lookUp(true, at);
     }, 400);
     return;
   }
@@ -685,7 +700,7 @@ export function lookUp(v: boolean): void {
     if (state.selected >= 0) select(-1);
     g.place = state.place;
     const best = current.b[0] ?? current.a[0];
-    g.look = { az: best?.az ?? 180, el: 42, fov: g.width < g.height ? 88 : 74, va: 0, ve: 0 };
+    g.look = { az: at?.az ?? best?.az ?? 180, el: at?.el ?? 42, fov: g.width < g.height ? 88 : 74, va: 0, ve: 0 };
     if (g.mode !== 'sky') conWas = app.cosmos.constellations;
     app.cosmos.setMode('sky', 1700);
     app.cosmos.constellations = true;

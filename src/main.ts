@@ -21,7 +21,9 @@ import {
   hold,
   homeDist,
   loop,
+  aboveMe,
   lookUp,
+  toStation,
   on,
   resize,
   select,
@@ -45,7 +47,7 @@ import { openAbout } from './about.ts';
 import { closeSearch, closeShare, openSearch, share } from './overlays.ts';
 import { initPanel, tapGround, draw } from './panel.ts';
 import { initScale, initTime } from './timebar.ts';
-import { initSheet, layoutSheet } from './sheet.ts';
+import { initSheet, layoutSheet, sheetTo } from './sheet.ts';
 import { labels, words } from './labels.ts';
 import { savePicture } from './picture.ts';
 import { choices, keep } from './options.ts';
@@ -71,15 +73,14 @@ const PLACES: Record<View, [icon: string, name: string, go: () => void]> = {
 };
 /** One step further out each time, and home from the furthest. The link at the top of the panel leads back in. */
 const NEXT: Record<View, View> = { earth: 'deep', deep: 'stars', stars: 'galaxies', galaxies: 'earth' };
-const bar = (id: string, ic: string, t: string, more = '') =>
-  `<button type="button" id="${id}" aria-label="${t}"${more}>${icon(ic)}<span class="t">${t}</span></button>`;
+const bar = (id: string, ic: string, t: string, tip = t, more = '') =>
+  `<button type="button" id="${id}" aria-label="${t}" title="${tip}"${more}>${icon(ic)}</button>`;
 function nav(): void {
   $('nav').innerHTML =
     bar('n-search', 'search', 'Search') +
-    bar('t-image', 'camera', 'Save', ' title="Save a picture of this view (P)"') +
-    bar('n-hud', 'eyeoff', 'Hide', ' title="Hide the controls (H)"');
+    bar('t-image', 'camera', 'Save image', 'Save a picture of this view (P)') +
+    bar('n-hud', 'eyeoff', 'Hide', 'Hide the controls (H)');
   $('n-search').onclick = () => openSearch();
-  $('t-image').setAttribute('aria-label', 'Save image');
   $('t-image').onclick = () => void savePicture();
   $('n-hud').onclick = () => hud(document.body.dataset.hud === 'off');
 }
@@ -89,18 +90,32 @@ function ways(): void {
     [ic, t, go] = PLACES[v];
   if (e.dataset.to === v) return;
   e.dataset.to = v;
-  e.innerHTML = `${icon(ic)}<span class="t">${t}</span>`;
+  e.innerHTML = icon(ic);
   e.setAttribute('aria-label', t);
+  e.title = t;
   e.onclick = go;
 }
-/** The rows under the first. The way to the next place has the last to itself, because its name changes and some are long. */
+/** The rows under the first: this view, then places to go. */
 function tools(): void {
   $('tools').innerHTML =
-    bar('t-opts', 'sliders', 'Options', ' aria-haspopup="dialog" aria-expanded="false"') +
-    bar('t-share', 'share', 'Share', ' aria-haspopup="dialog" aria-expanded="false"') +
+    bar('t-opts', 'sliders', 'Options', undefined, ' aria-haspopup="dialog" aria-expanded="false"') +
+    bar('t-share', 'share', 'Share', undefined, ' aria-haspopup="dialog" aria-expanded="false"') +
     bar('t-about', 'info', 'About') +
+    '<hr>' +
+    bar('n-me', 'pin', 'Above me', 'What’s above me') +
+    bar('n-iss', 'station', 'Space Station', 'Follow the Space Station') +
     bar('n-1', 'planet', 'Solar System');
   ways();
+  for (const [id, go] of [
+    ['n-me', aboveMe],
+    ['n-iss', toStation],
+  ] as const)
+    $(id).onclick = () => {
+      closeOptions();
+      closeShare();
+      go();
+      if (innerWidth < 761) sheetTo('half');
+    };
   $('t-opts').onclick = options;
   $('t-share').onclick = () => {
     closeOptions();
@@ -153,7 +168,7 @@ function hud(show: boolean): void {
   ready = false;
   near(false);
   document.body.dataset.hud = show ? 'on' : 'off';
-  b.innerHTML = `${icon(show ? 'eyeoff' : 'eye')}<span class="t">${t}</span>`;
+  b.innerHTML = icon(show ? 'eyeoff' : 'eye');
   b.setAttribute('aria-label', `${t} the controls`);
   b.title = `${t} the controls (H)`;
   tip.classList.remove('on');

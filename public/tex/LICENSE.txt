@@ -2,7 +2,7 @@ Maps of planets, moons and the sky, and where each came from. All were resized. 
 
 Solar System Scope, https://www.solarsystemscope.com/textures/, CC BY 4.0
   sun, mercury, venus_atmosphere, mars, jupiter, saturn, saturn-ring, uranus, neptune, moon,
-  earth-day, earth-day-8k, earth-lights-8k, earth-clouds, earth-clouds-8k, earth-normal
+  earth-day, earth-lights-8k, earth-clouds, earth-normal
 
 NASA, no copyright. Credit as given. The false colours of these maps were calmed towards what an eye would see.
   mimas, enceladus, tethys, dione, rhea, iapetus   NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute (PIA18437, PIA18435, PIA18439, PIA18434, PIA18438, PIA18436)

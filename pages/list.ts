@@ -11,6 +11,8 @@ import { BODIES } from '../src/bodies.ts';
 import { AU, bodyAu } from '../src/ephem.ts';
 import { MISSIONS, type Host, type MissionKind } from '../src/missions.ts';
 import { across } from '../src/paths.ts';
+import { BRIGHT, brightness, magnitude, season } from '../src/tonight.ts';
+import { trains } from '../src/trains.ts';
 import type { Facts, Source } from './facts.ts';
 
 export interface Page {
@@ -28,6 +30,8 @@ export interface Page {
   more: [question: string, answer: string][];
   /** The data its numbers come from, if any. */
   from?: Source;
+  /** For the share picture, a script that goes from the page's view to a better one. */
+  card?: string;
 }
 
 const MOON = 384400,
@@ -57,6 +61,110 @@ const sites = (at: Host, name: string) => {
 };
 
 export const PAGES: Page[] = [
+  {
+    at: 'above-me',
+    name: 'What’s above me',
+    title: 'What’s above me right now?',
+    description:
+      'See every satellite above you right now on a live 3D map, and when the Space Station, Tiangong and Hubble will next cross your sky.',
+    view: 'm',
+    from: 'orbits',
+    first: (f) =>
+      `<p>On ${f.day}, the map follows ${num(f.satellites().length)} active satellites. Share your location or search for your city to see which ones are above you.</p>`,
+    more: [
+      [
+        'What can I see without a telescope?',
+        'The International Space Station is the easiest, then China’s Tiangong station and the Hubble telescope. Each looks like a star that moves steadily and does not blink. The map lists the good passes over you in the next 5 days, to add to your calendar with a reminder.',
+      ],
+      [
+        'When should I look?',
+        'In the two hours after dusk or before dawn. Your sky is dark then, but the satellites are high enough to be in sunlight.',
+      ],
+      ['Where does my location go?', 'It stays on your device. Links you share from the map leave it out.'],
+    ],
+  },
+  {
+    at: 'iss',
+    name: 'International Space Station',
+    title: 'Where is the ISS now?',
+    description:
+      'Follow the International Space Station live on a 3D globe: what it is over, how high and how fast it is, and when it next passes above you.',
+    view: 'n25544-f',
+    from: 'orbits',
+    first: (f) => {
+      const s = f.satellite(25544),
+        up = (s.perigee + s.apogee) / 2;
+      return `<p>The International Space Station goes round the Earth every ${num(s.period)} minutes, about ${num(Math.round(up / 10) * 10)} km up, at ${num((2 * Math.PI * (6378 + up)) / (s.period * 60), 1)} km/s. That is ${num(1440 / s.period, 1)} laps a day.</p>`;
+    },
+    more: [
+      [
+        'When can I see it?',
+        'Press “Next pass over me” and give your location, which stays on your device. “Passes you can see” then lists the good ones in the next 5 days, to add to your calendar with a reminder. The station looks like a bright star that crosses the sky without blinking, in the hours after dusk or before dawn.',
+      ],
+      [
+        'Why does its path move west?',
+        'The Earth turns underneath it. By the time the station has gone round once, the ground has turned about 23 degrees to the east.',
+      ],
+      ['Is anyone on board?', 'Yes. People have lived there without a break since 2 November 2000.'],
+    ],
+  },
+  {
+    at: 'planets-tonight',
+    name: 'Planets you can see tonight',
+    title: 'Planets you can see tonight',
+    description:
+      'Which planets are up tonight where you are, when to go out and where to look. Tap one to see where it stands among the stars.',
+    view: 'mp',
+    card: `window.app.toDeep('saturn')`,
+    first: (f) =>
+      `<p>Share your location or search for your city to see which planets are up tonight, when, and in which direction. This is where they are on ${f.day}, wherever you live.</p>${table(
+        ['Planet', 'Up in a dark sky', 'How bright'],
+        BRIGHT.map((b) => [b, season(b, f.now), brightness(magnitude(b, f.now))]),
+      )}`,
+    more: [
+      [
+        'Which planets can I see without a telescope?',
+        'Five of them: Mercury, Venus, Mars, Jupiter and Saturn. Uranus and Neptune need binoculars or a telescope, so they are left out here.',
+      ],
+      [
+        'How do I tell a planet from a star?',
+        'Stars twinkle and planets mostly shine with a steady light. Venus and Jupiter are also brighter than any star in the night sky.',
+      ],
+      [
+        'Why is a planet sometimes missing?',
+        'Every planet spends part of the year close to the Sun in our sky, and is then up only in daylight or twilight. Mercury never moves far from the Sun, so it shows for a few weeks at a time, low after sunset or before sunrise.',
+      ],
+    ],
+  },
+  {
+    at: 'starlink-trains',
+    name: 'Starlink trains tonight',
+    title: 'Starlink trains tonight: when to look',
+    description:
+      'See if a Starlink train passes over you tonight: the row of moving lights in the days after a launch. Get the time, the direction and a reminder.',
+    view: 'mt',
+    from: 'orbits',
+    // along with the train, if one is up that day
+    card: `new Promise((ok) => { let n = 0; const t = setInterval(() => { const b = document.querySelector('[data-do="train"]'); b?.click(); if (b || ++n > 60) ok(clearInterval(t)); }, 250); })`,
+    first: (f) => {
+      const [t] = trains(f.satellites(), f.now);
+      return `<p>${t ? `On ${f.day}, ${t.sats.length} Starlink satellites are flying in a line, about ${Math.round(t.gap)} seconds apart and ${num(Math.round(t.height / 10) * 10)} km high.` : `On ${f.day} no Starlink train is up. The next one appears here after a launch.`} Share your location or search for your city to see when one passes over you.</p>`;
+    },
+    more: [
+      [
+        'What is a Starlink train?',
+        'A rocket releases a couple of dozen Starlink satellites together. For the first days they follow each other closely. After dusk or before dawn they look like a row of lights moving across the sky.',
+      ],
+      [
+        'How long does a train last?',
+        'A few days. The satellites climb at slightly different speeds, so the gaps between them grow each day until it no longer looks like a line.',
+      ],
+      [
+        'How exact are the times?',
+        'To about a minute. New satellites steer all the time, so the times cover the next 3 days only and are worked out again several times a day.',
+      ],
+    ],
+  },
   {
     at: 'asteroids',
     name: 'Asteroids passing Earth',
@@ -246,31 +354,6 @@ export const PAGES: Page[] = [
         'How big is it?',
         'Its main mirror is about 6.5 m across, made of 18 pieces. The sunshield is about the size of a tennis court. It was launched on 25 December 2021.',
       ],
-    ],
-  },
-  {
-    at: 'iss',
-    name: 'International Space Station',
-    title: 'Where is the ISS now?',
-    description:
-      'Follow the International Space Station live on a 3D globe: what it is over, how high and how fast it is, and when it next passes above you.',
-    view: 'n25544-f',
-    from: 'orbits',
-    first: (f) => {
-      const s = f.satellite(25544),
-        up = (s.perigee + s.apogee) / 2;
-      return `<p>The International Space Station goes round the Earth every ${num(s.period)} minutes, about ${num(Math.round(up / 10) * 10)} km up, at ${num((2 * Math.PI * (6378 + up)) / (s.period * 60), 1)} km/s. That is ${num(1440 / s.period, 1)} laps a day.</p>`;
-    },
-    more: [
-      [
-        'When can I see it?',
-        'Press “Next pass over me” and give your location, which stays on your device. “Passes you can see” then lists the good ones in the next 5 days, to add to your calendar with a reminder. The station looks like a bright star that crosses the sky without blinking, in the hours after dusk or before dawn.',
-      ],
-      [
-        'Why does its path move west?',
-        'The Earth turns underneath it. By the time the station has gone round once, the ground has turned about 23 degrees to the east.',
-      ],
-      ['Is anyone on board?', 'Yes. People have lived there without a break since 2 November 2000.'],
     ],
   },
   {

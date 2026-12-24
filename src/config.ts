@@ -16,6 +16,10 @@ export const CONFIG = {
   earthToday: './tex/today.json',
   earthLive: true,
   gibs: 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&STYLES=&FORMAT=image/jpeg&CRS=EPSG:4326&BBOX=-90,-180,90,180&LAYERS=VIIRS_NOAA20_CorrectedReflectance_TrueColor',
+  /** Sharper land and clouds, asked for square by square as someone zooms in. The clouds are the day our own cloud picture was taken. */
+  tiles: 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/',
+  tilesLand: 'BlueMarble_NextGeneration/default/500m',
+  tilesCloud: 'MODIS_Terra_CorrectedReflectance_TrueColor/default/2001-07-29/250m',
   /** Boundary file: TopoJSON with NAME, NAME_LONG, ADM0_A3, LABEL_X, LABEL_Y. Default: Natural Earth, India point of view. */
   borders: './borders/world-ind.json',
   cities: './borders/cities.json',

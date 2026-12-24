@@ -53,6 +53,8 @@ test('every page opens a view that exists, written just as the address bar write
       const { norad } = decode(p.view);
       assert.equal(encode(norad, false), p.view, p.at);
       state.follow = false;
+      state.scope = 'earth';
+      state.tonight = '';
     }
   }
 });

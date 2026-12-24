@@ -1,7 +1,7 @@
 /** Numbers for the pages' text, worked out from the same files and the same maths as the map, so the two agree. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildSats, parseCsv, type Sat } from '../src/catalog.ts';
+import { buildSats, parseCsv, withNewest, type Sat } from '../src/catalog.ts';
 import type { Craft, Pass } from '../src/data.ts';
 import { AU, DAY, J2000, bodyAu, craftAu, days } from '../src/ephem.ts';
 import { title } from '../src/paths.ts';
@@ -28,7 +28,11 @@ export function readFacts(now = Date.now(), dir = 'live') {
     sats = () =>
       once<Sat[]>('sats', () =>
         buildSats(
-          parseCsv(read('data/active.csv')),
+          withNewest(
+            parseCsv(read('data/active.csv')),
+            fs.existsSync(path.join(dir, 'data/new.json')) ? read('data/new.json') : '',
+            now,
+          ),
           new Map(parseCsv(read('data/satcat.csv')).map((r) => [+r.NORAD_CAT_ID, r])),
           json(`data/groups.json`),
         ),

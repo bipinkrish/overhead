@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { run as orbits } from './fetch-orbits.mjs';
+import { run as newest } from './fetch-new.mjs';
 import { run as deep } from './fetch-deep.mjs';
 import { run as close } from './fetch-close.mjs';
 import { run as planets } from './fetch-planets.mjs';
@@ -31,6 +32,14 @@ export const GROUPS = [
     files: ['data/active.csv', 'data/satcat.csv', 'data/groups.json', 'data/meta.json'],
     made: (d) => Date.parse(json(d, 'data/meta.json').orbits),
     fetch: (d, now) => orbits({ dir: at(d, 'data'), now }),
+  },
+  {
+    id: 'new',
+    name: 'Newest Starlink satellites, from SpaceX',
+    every: 5 * H,
+    files: ['data/new.json'],
+    made: (d) => Date.parse(json(d, 'data/new.json').made),
+    fetch: (d, now) => newest({ dir: at(d, 'data'), now }),
   },
   {
     id: 'deep',

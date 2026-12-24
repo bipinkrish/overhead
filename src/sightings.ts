@@ -8,8 +8,20 @@ import { ics, type Entry } from './calendar.ts';
 import type { Sat } from './catalog.ts';
 import type { City } from './data.ts';
 
+export interface Watched {
+  id: number;
+  name: string;
+  /** What it looks like, for the calendar. */
+  about: string;
+  /** Its page on the site. Without one, links open the craft itself. */
+  page?: string;
+  /** How many days ahead its orbit can be trusted, when that is fewer than usual. */
+  days?: number;
+  /** For several in a line: how many, and the seconds that the first is ahead of this one and the last behind it. */
+  line?: { of: number; reach: (ms: number) => [number, number] };
+}
 /** Bright enough to find without a chart. */
-export const WATCH: { id: number; name: string; about: string }[] = [
+export const WATCH: Watched[] = [
   {
     id: 25544,
     name: 'Space Station',
@@ -31,9 +43,11 @@ export const DAYS = 5;
 const HIGH = 30, // a pass that stays lower is easily lost behind houses and trees
   LOW = 10,
   DARK = Math.sin(-6 * D2R),
+  LOOSE = 40, // seconds apart: with fewer than six in the sky at once it no longer looks like a line
   STEP = 60000;
 
 export interface Sighting {
+  what: Watched;
   id: number;
   name: string;
   /** When it can first and last be seen, in ms. */
@@ -49,6 +63,8 @@ export interface Sighting {
   sinks: boolean;
   /** Goes dark in the Earth's shadow before it reaches the horizon. */
   fades: boolean;
+  /** Seconds between one and the next, for several in a line. */
+  gap?: number;
 }
 
 /** Earth-fixed position in km, velocity in km/s, and the speed against the stars. */
@@ -67,8 +83,7 @@ export function stateAt(r: SatRec, s: Sat, ms: number): number[] | null {
 
 /** Where the craft worth watching will be, minute by minute. Worked out once for any number of places. */
 export interface Course {
-  id: number;
-  name: string;
+  what: Watched;
   at: (ms: number) => number[] | null;
   /** One for each minute, or null in the Earth's shadow. */
   lit: (number[] | null)[];
@@ -78,19 +93,18 @@ export interface Ahead {
   suns: number[][];
   courses: Course[];
 }
-export function ahead(sats: Sat[], from: number, days = DAYS): Ahead {
+export function ahead(sats: Sat[], from: number, days = DAYS, watch = WATCH): Ahead {
   const suns = Array.from({ length: days * 1440 + 1 }, (_, i) => sunEcef(from + i * STEP));
   return {
     from,
     suns,
-    courses: WATCH.flatMap(({ id, name }) => {
-      const s = sats.find((x) => x.id === id);
+    courses: watch.flatMap((what) => {
+      const s = sats.find((x) => x.id === what.id);
       if (!s) return [];
       const rec = json2satrec(s.omm as any),
         at = (ms: number) => stateAt(rec, s, ms);
       return {
-        id,
-        name,
+        what,
         at,
         lit: suns.map((sun, i) => {
           const p = at(from + i * STEP);
@@ -105,7 +119,7 @@ export function sightings({ from, suns, courses }: Ahead, lat: number, lon: numb
   const zenith = up(lat, lon),
     dark = (sun: number[]) => sun[0] * zenith[0] + sun[1] * zenith[1] + sun[2] * zenith[2] < DARK,
     out: Sighting[] = [];
-  for (const { id, name, at, lit } of courses) {
+  for (const { what, at, lit } of courses) {
     const height = (p: number[]) => look(lat, lon, p).el,
       seen = (ms: number) => {
         const p = at(ms),
@@ -136,19 +150,24 @@ export function sightings({ from, suns, courses }: Ahead, lat: number, lon: numb
         const l = look(lat, lon, at(t)!);
         if (l.el > best.el) best = l;
       }
-      if (best.el < HIGH) continue;
+      if (best.el < HIGH || t0 > from + (what.days ?? Infinity) * 864e5) continue;
       const end = look(lat, lon, at(t1)!);
+      const [lead, tail] = what.line?.reach((t0 + t1) / 2) ?? [0, 0],
+        gap = what.line && (lead + tail) / (what.line.of - 1);
+      if (gap && gap > LOOSE) continue;
       out.push({
-        id,
-        name,
-        from: t0,
-        to: t1,
+        what,
+        id: what.id,
+        name: what.name,
+        from: t0 - lead * 1000,
+        to: t1 + tail * 1000,
         high: Math.round(best.el),
         rise: compass(first.az),
         best: compass(best.az),
         set: compass(end.az),
         sinks: first.el > best.el - 1,
         fades: end.el > LOW + 1,
+        gap,
       });
     }
   }
@@ -158,18 +177,18 @@ export function sightings({ from, suns, courses }: Ahead, lat: number, lon: numb
 // ---------- calendars ----------
 /** The words for one pass, without a time of day: a calendar shows that itself, in the reader's own time zone. */
 const tell = (s: Sighting) =>
-  `It appears in the ${s.rise}, ${s.sinks ? `already ${s.high}° up,` : `climbs to ${s.high}° in the ${s.best}`} and ${s.fades ? `fades into the Earth’s shadow in the ${s.set}` : `sinks in the ${s.set}`}.`;
+  `${s.what.line ? `${s.what.line.of} lights, about ${Math.round(s.gap!)} seconds apart. ` : ''}${s.what.line ? 'The line' : 'It'} appears in the ${s.rise}, ${s.sinks ? `already ${s.high}° up,` : `climbs to ${s.high}° in the ${s.best}`} and ${s.fades ? `fades into the Earth’s shadow in the ${s.set}` : `sinks in the ${s.set}`}.`;
 /** The passes as calendar entries. `place` is empty when it has no name, `site` is the address of the map. */
 export const passEntries = (list: Sighting[], place: string, site: string): Entry[] =>
   list.map((s) => ({
     // the same pass keeps its name when a newer orbit moves it by a few seconds
-    uid: `${s.id}-${Math.round((s.from + s.to) / 72e5)}`,
+    uid: `${s.what.page?.replace('/', '') ?? s.id}-${Math.round((s.from + s.to) / 72e5)}`,
     from: s.from,
     to: s.to,
     what: `${s.name} passes over`,
     more: `${s.high}° high`,
     place,
-    about: `${tell(s)}\n${WATCH.find((w) => w.id === s.id)!.about}\n${site}#n${s.id}-f`,
+    about: `${tell(s)}\n${s.what.about}\n${site}${s.what.page ?? `#n${s.id}-f`}`,
   }));
 export const calendar = (list: Sighting[], place: string, site: string, made = Date.now()): string =>
   ics(place ? `Space stations over ${place}` : 'Space stations to see', passEntries(list, place, site), site, made);

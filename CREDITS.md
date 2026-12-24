@@ -7,6 +7,7 @@ Overhead is built on work that other people share. The [MIT licence](LICENSE) co
 | What | From | Terms |
 | --- | --- | --- |
 | Satellite orbits, owners, groups | [CelesTrak](https://celestrak.org), Dr T.S. Kelso | No licence stated; made freely available. See its [usage policy](https://celestrak.org/usage-policy.php) |
+| Paths of Starlink satellites too new for that list | [SpaceX](https://api.starlink.com/public-files/ephemerides/MANIFEST.txt), its public ephemerides | No licence stated; published for anyone to read |
 | Spacecraft, moons, asteroids, close approaches | NASA/JPL [Horizons](https://ssd.jpl.nasa.gov/horizons/), Small-Body Database, [CNEOS](https://cneos.jpl.nasa.gov/ca/) | No licence stated; credit NASA/JPL |
 | Star distances and names | [HYG Database v4.1](https://www.astronexus.com/hyg), David Nash | CC BY-SA 4.0. Files made from it are too |
 | Planets of other stars | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu) | Asks for its [acknowledgement](https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html) |
@@ -30,7 +31,7 @@ This research has made use of the NASA Exoplanet Archive, which is operated by t
 | What | From | Terms |
 | --- | --- | --- |
 | Earth, Sun, Moon and planet maps | [Solar System Scope](https://www.solarsystemscope.com/textures/) | CC BY 4.0 |
-| Yesterday's Earth | [NASA GIBS](https://www.earthdata.nasa.gov/gibs), part of ESDIS | Free to use, credit NASA |
+| Yesterday's Earth; sharper land and clouds, loaded from NASA as you zoom in | [NASA GIBS](https://www.earthdata.nasa.gov/gibs), part of ESDIS | Free to use, credit NASA |
 | Moons and dwarf planets | NASA's Cassini, New Horizons, Voyager and Dawn teams; Celestia; Stellarium | NASA, CC BY or CC BY-SA. See [`public/tex/LICENSE.txt`](public/tex/LICENSE.txt) |
 | The sky | [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), Yale Bright Star Catalogue | Free to use, credit NASA |
 | Nebulae and supernovas | [NASA Image and Video Library](https://images.nasa.gov); [ESA/Hubble](https://esahubble.org); photographers by way of [Stellarium](https://stellarium.org) | Named one by one in [`public/wonders/LICENSE.txt`](public/wonders/LICENSE.txt) |

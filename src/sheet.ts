@@ -35,10 +35,10 @@ export function layoutSheet(): void {
   set(y);
 }
 function set(v: number): void {
-  const p = $('panel');
-  y = v;
+  const p = $('panel'),
+    t = Math.round(innerHeight - H + v); // on a whole pixel, or a line shows where the sheet meets the shade above it
+  y = v = t - innerHeight + H;
   p.style.setProperty('--y', `${v}px`);
-  const t = innerHeight - H + v;
   document.documentElement.style.setProperty('--sheetTop', `${t}px`);
   document.documentElement.style.setProperty('--hid', `${v}px`);
   const g = app.cosmos,

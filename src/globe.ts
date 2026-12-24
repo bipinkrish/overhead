@@ -7,10 +7,12 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { D2R, E2, R2D, RE, ecef, geodetic, gmst, hermite, sunEcef } from './astro.ts';
 import type { Ring } from './geo.ts';
+import { CONFIG } from './config.ts';
 import { NASA_MODELS, PURPOSES, type Sat } from './catalog.ts';
 import { batch, generic, kindOf, nasa, type Kind } from './models.ts';
 import { E, clamp, smooth } from './scales.ts';
 import { airFrag, airVert, cloudFrag, earthFrag, earthVert, pointFrag, pointVert } from './shaders.ts';
+import { Tiles, across, levelFor, toneOf, type Piece } from './tiles.ts';
 import { hexLight } from './tone.ts';
 
 const V = THREE.Vector3;
@@ -19,6 +21,9 @@ export const dirOf = (lat: number, lon: number, o = new V()) =>
   o.set(Math.cos(lat * D2R) * Math.cos(lon * D2R), Math.sin(lat * D2R), -Math.cos(lat * D2R) * Math.sin(lon * D2R));
 const KINDS: Kind[] = ['comms', 'nav', 'earth', 'station', 'cube', 'flat'],
   CAP = 160;
+/** Our own maps have four thousand dots round the world. */
+const HAVE = 4096 / 360,
+  GRID = 320;
 export type Mode = 'orbit' | 'follow' | 'sky';
 export interface Pose {
   pos: THREE.Vector3;
@@ -114,6 +119,8 @@ export class Globe {
   private rangeTo = 0;
   private ground: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private born = 0;
+  private land: Tiles;
+  private veil: Tiles;
   ready = false;
   /** Set while the clock is jumping: the satellites step aside and come back in the right place. */
   away = false;
@@ -130,6 +137,7 @@ export class Globe {
     scene: THREE.Object3D,
     private tex: (u: string, s?: boolean, mono?: boolean) => Promise<THREE.Texture>,
     readonly fine: boolean,
+    renderer: THREE.WebGLRenderer,
   ) {
     const px1 = (c: number[]) => {
         const t = new THREE.DataTexture(new Uint8Array(c), 1, 1);
@@ -145,6 +153,19 @@ export class Globe {
       THREE.HalfFloatType,
     );
     far.needsUpdate = true;
+    const square = (path: string, ext: string) => (p: Piece) => `${CONFIG.tiles}${path}/${p.z}/${p.r}/${p.c}.${ext}`;
+    this.land = new Tiles(renderer, {
+      url: square(CONFIG.tilesLand, 'jpeg'),
+      worth: (p) => this.hasLand(p),
+      mono: false,
+      keep: fine ? 40 : 24,
+    });
+    this.veil = new Tiles(renderer, {
+      url: square(CONFIG.tilesCloud, 'jpg'),
+      worth: (p) => this.hasCloud(p),
+      mono: true,
+      keep: fine ? 40 : 24,
+    });
     const shared = {
         uSun: this.uSun,
         tCloud: { value: dark as THREE.Texture },
@@ -166,6 +187,10 @@ export class Globe {
           tLights: { value: dark },
           tNormal: { value: px1([128, 128, 255, 255]) },
           tField: { value: far },
+          tTone: { value: dark },
+          tLand: this.land.uniforms.tex,
+          tLandPage: this.land.uniforms.page,
+          uLand: this.land.uniforms.n,
           uPole: { value: new V(0, 1, 0) },
           uL8: { value: 0 },
           uWin: { value: new THREE.Vector4(0, -90, 360, 180) },
@@ -181,7 +206,13 @@ export class Globe {
       new THREE.ShaderMaterial({
         vertexShader: earthVert,
         fragmentShader: cloudFrag,
-        uniforms: { ...shared, uThin: { value: 1 } },
+        uniforms: {
+          ...shared,
+          uThin: { value: 1 },
+          tVeil: this.veil.uniforms.tex,
+          tVeilPage: this.veil.uniforms.page,
+          uVeil: this.veil.uniforms.n,
+        },
         transparent: true,
         depthWrite: false,
       }),
@@ -289,7 +320,7 @@ export class Globe {
   }
 
   // ---------- loading ----------
-  /** Four thousand pixels round first, so there is something true to look at quickly. Desks then get eight. */
+  /** Four thousand dots round. Close up, sharpen() fetches more. */
   async loadEarth(): Promise<void> {
     const u = this.earth.material.uniforms;
     const cloud = this.tex('./tex/earth-clouds.jpg', false, true)
@@ -336,30 +367,131 @@ export class Globe {
     this.today = date;
     if (!had) this.showToday = this.todayOn;
   }
+  /** Hills and city lights, once everything else is in. The first maps stay if these don't come. */
   async loadFine(): Promise<void> {
-    const u = this.earth.material.uniforms,
-      swap = (k: string, t: THREE.Texture) => {
-        const o = u[k].value as THREE.Texture;
-        u[k].value = t;
-        o.dispose();
-      },
-      rest = () => new Promise((r) => setTimeout(r, 250));
+    const u = this.earth.material.uniforms;
     void this.tex('./tex/earth-normal.webp')
       .then((t) => (u.tNormal.value = t))
       .catch(() => {});
     if (!this.fine) return;
-    try {
-      swap('tDay', await this.tex('./tex/earth-day-8k.webp', true));
-      await rest();
-      u.tLights.value = await this.tex('./tex/earth-lights-8k.webp', false, true);
-      this.tween((k) => (u.uL8.value = k), 600);
-      await rest();
-      const c = await this.tex('./tex/earth-clouds-8k.webp', false, true);
-      swap('tCloud', c);
-      this.clouds.material.uniforms.tCloud.value = c;
-    } catch {
-      /* the first maps stay */
+    await this.tex('./tex/earth-lights-8k.webp', false, true)
+      .then((t) => {
+        u.tLights.value = t;
+        this.tween((k) => (u.uL8.value = k), 600);
+      })
+      .catch(() => {});
+  }
+  // ---------- sharper squares, close up ----------
+  /** Which parts of a map have anything in them, a little over a degree at a time. */
+  private grid(t: THREE.Texture, channel: number): Uint8Array {
+    const c = new OffscreenCanvas(GRID, GRID / 2),
+      x = c.getContext('2d', { willReadFrequently: true })!,
+      out = new Uint8Array((GRID * GRID) / 2);
+    x.imageSmoothingQuality = 'high';
+    x.scale(1, -1); // the maps are held upside down
+    x.drawImage(t.image as ImageBitmap, 0, -GRID / 2, GRID, GRID / 2);
+    const d = x.getImageData(0, 0, GRID, GRID / 2).data;
+    for (let i = 0; i < out.length; i++) out[i] = d[i * 4 + channel];
+    return out;
+  }
+  private any(g: Uint8Array | null, p: Piece, over: number): boolean {
+    if (!g) return false;
+    const w = GRID / across(p.z);
+    for (let y = Math.floor(p.r * w); y < (p.r + 1) * w; y++)
+      for (let x = Math.floor(p.c * w); x < (p.c + 1) * w; x++) if (g[y * GRID + x] > over) return true;
+    return false;
+  }
+  private landGrid: Uint8Array | null = null;
+  private cloudGrid: Uint8Array | null = null;
+  private hasLand = (p: Piece) => this.any(this.landGrid, p, 3);
+  private hasCloud = (p: Piece) => this.any(this.cloudGrid, p, 14);
+  private toning = false;
+  /** NASA's land is darker and redder than ours, by a different amount in each region. This works out how much, from its smallest map. */
+  private async tone(): Promise<void> {
+    const u = this.earth.material.uniforms,
+      day = u.tDay.value.image as ImageBitmap,
+      w = 512,
+      h = 256,
+      dots = (draw: (x: OffscreenCanvasRenderingContext2D) => void) => {
+        const x = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
+        x.imageSmoothingQuality = 'high';
+        draw(x);
+        return x.getImageData(0, 0, w, h).data;
+      },
+      flat = await Promise.all(
+        [0, 1].map(async (c) => {
+          const r = await fetch(`${CONFIG.tiles}${CONFIG.tilesLand}/0/0/${c}.jpeg`);
+          if (!r.ok) throw new Error('tone');
+          return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
+        }),
+      ),
+      ours = dots((x) => x.drawImage(day, 0, 0, w, h)),
+      theirs = dots((x) => {
+        // the whole world is 640 by 320 dots at this level, over two squares
+        x.translate(0, h);
+        x.scale(w / 640, -h / 320);
+        flat.forEach((b, i) => x.drawImage(b, i * 512, 0));
+      });
+    const t = new THREE.DataTexture(
+      Uint16Array.from(toneOf(ours, theirs, w, h), THREE.DataUtils.toHalfFloat),
+      w / 4,
+      h / 4,
+      THREE.RGBAFormat,
+      THREE.HalfFloatType,
+    );
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = THREE.RepeatWrapping;
+    t.needsUpdate = true;
+    u.tTone.value = t;
+    this.toned = true;
+  }
+  private toned = false;
+  private lookAgain = 0;
+  /** Asks for the squares in view, once the map we already have stops looking sharp. */
+  private sharpen(now: number, sunE: THREE.Vector3): void {
+    this.land.step(now);
+    this.veil.step(now);
+    if (now < this.lookAgain) return;
+    this.lookAgain = now + 160;
+    const u = this.earth.material.uniforms,
+      cam = this.camera,
+      dot = (this.height * this.px) / (2 * Math.tan((cam.fov * D2R) / 2)),
+      off = this.mode === 'sky' || u.uToday.value > 0.5 || !u.uReady.value || (navigator as any).connection?.saveData;
+    const spots: { d: number; lat: number; lon: number }[] = [];
+    if (!off && cam.position.length() < 4)
+      for (let j = 0; j <= 14; j++)
+        for (let i = 0; i <= 16; i++) {
+          const g = this.ground2((i / 16) * this.width, (j / 14) * this.height);
+          if (!g) continue;
+          const p = dirOf(g.lat, g.lon);
+          const d = p.distanceTo(cam.position),
+            facing = (p.dot(cam.position) - 1) / d;
+          // neither the night side nor the far edge would show the difference
+          if (p.dot(sunE) > -0.1 && facing > 0.2) spots.push({ d, lat: g.lat, lon: g.lon });
+        }
+    spots.sort((a, b) => a.d - b.d);
+    const near = spots.length ? (dot * D2R) / spots[0].d : 0,
+      z = levelFor(near, HAVE, 7),
+      k = smooth(HAVE * 1.4, HAVE * 2.2, near);
+    this.land.uniforms.n.value.z = this.toned ? k : 0;
+    this.veil.uniforms.n.value.z = k;
+    if (z && !this.toning) {
+      this.toning = true;
+      this.landGrid = this.grid(u.tPack.value, 1);
+      this.cloudGrid = this.grid(u.tCloud.value, 0);
+      this.tone().catch(() => setTimeout(() => (this.toning = false), 30000));
     }
+    const turn = u.uCloudRot.value * 360;
+    const used = this.land.want(
+      z,
+      spots.map((s) => [s.lat, s.lon]),
+      now,
+    );
+    this.veil.want(
+      used && Math.max(4, used - 1), // clouds are soft, and their squares are the heaviest
+      spots.map((s) => [s.lat, s.lon + turn]),
+      now,
+    );
   }
   setBorders(arcs: number[][][]): void {
     const p: number[] = [],
@@ -678,6 +810,7 @@ export class Globe {
     this.orbit.rotation.y = -(gmst(ms) - this.orbitGmst);
     const su = sunEcef(ms),
       sunE = new V(su[0], su[2], -su[1]);
+    this.sharpen(now, sunE);
 
     const inSky = this.mode === 'sky',
       closeUp = 1 - smooth(9, 30, this.dist);

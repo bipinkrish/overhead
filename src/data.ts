@@ -3,7 +3,7 @@
  * Orbits are never refetched within 2 hours, SATCAT within 24. Any answer other than 200 stops the fetch and falls back to the cache.
  */
 import { CONFIG } from './config.ts';
-import { GROUPS, buildSats, parseCsv, type Sat } from './catalog.ts';
+import { GROUPS, buildSats, parseCsv, withNewest, type Sat } from './catalog.ts';
 import { decodeArcs, decodeTopo, type Country } from './geo.ts';
 
 export class DataError extends Error {
@@ -121,21 +121,27 @@ async function fromStatic(onBytes?: Progress): Promise<Catalog> {
     at = Date.parse(meta.orbits);
   let bundle = await read('static');
   let problem: Catalog['problem'] = '';
-  if (!bundle || bundle.body.stamp !== meta.orbits) {
-    const [gp, sc, gr] = await Promise.all([get(p + 'active.csv', onBytes), get(p + 'satcat.csv'), get(p + 'groups.json')]);
-    bundle = { key: 'static', at, body: { stamp: meta.orbits, gp, sc, gr } };
+  // a copy saved before there was such a file has no `nw`
+  if (!bundle || bundle.body.stamp !== meta.orbits || bundle.body.nw === undefined) {
+    const [gp, sc, gr, nw] = await Promise.all([
+      get(p + 'active.csv', onBytes),
+      get(p + 'satcat.csv'),
+      get(p + 'groups.json'),
+      get(p + 'new.json').catch(() => ''),
+    ]);
+    bundle = { key: 'static', at, body: { stamp: meta.orbits, gp, sc, gr, nw } };
     void write('static', bundle.body, at);
   }
   return {
-    sats: join(bundle.body.gp, bundle.body.sc, JSON.parse(bundle.body.gr)),
+    sats: join(bundle.body.gp, bundle.body.sc, JSON.parse(bundle.body.gr), bundle.body.nw),
     fetchedAt: at,
     source: 'CelesTrak, saved copy',
     via: meta.via,
     problem,
   };
 }
-const join = (gp: string, sc: string, groups: Record<string, number[]>) =>
-  buildSats(parseCsv(gp), new Map(parseCsv(sc).map((r) => [+r.NORAD_CAT_ID, r])), groups);
+const join = (gp: string, sc: string, groups: Record<string, number[]>, newest = '') =>
+  buildSats(withNewest(parseCsv(gp), newest, Date.now()), new Map(parseCsv(sc).map((r) => [+r.NORAD_CAT_ID, r])), groups);
 
 async function fromCelestrak(onBytes?: Progress): Promise<Catalog> {
   const root = CONFIG.celestrak,
@@ -181,7 +187,7 @@ export async function loadCatalog(onBytes?: Progress): Promise<Catalog> {
   const c = await read('static');
   if (c)
     return {
-      sats: join(c.body.gp, c.body.sc, JSON.parse(c.body.gr)),
+      sats: join(c.body.gp, c.body.sc, JSON.parse(c.body.gr), c.body.nw),
       fetchedAt: c.at,
       source: 'CelesTrak, saved copy',
       problem: 'offline',

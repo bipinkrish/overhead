@@ -10,7 +10,7 @@ const a = (url: string, text: string) => `<a href="${url}" target="_blank" rel="
 const credits = (): [string, string][] => [
   [
     a('https://earthdata.nasa.gov/gibs', 'NASA GIBS'),
-    ', Worldview: the daily picture of the Earth, from VIIRS on NOAA-20 and NOAA-21',
+    ', Worldview: the daily picture of the Earth, from VIIRS on NOAA-20 and NOAA-21, and sharper land and clouds close up, from MODIS on Terra',
   ],
   [
     a('https://images.nasa.gov', 'NASA Image and Video Library'),
@@ -41,6 +41,7 @@ const credits = (): [string, string][] => [
     a('https://celestrak.org', 'CelesTrak'),
     `, Dr T.S. Kelso: orbits and satellite catalogue${app.via ? `, by way of ${esc(app.via)}` : ''}`,
   ],
+  [a('https://api.starlink.com/public-files/ephemerides/MANIFEST.txt', 'SpaceX'), ': paths of the newest Starlink satellites'],
   [
     a('https://visibleearth.nasa.gov/collection/1484/blue-marble', 'NASA Blue Marble'),
     ' and ' + a('https://earthobservatory.nasa.gov/features/NightLights', 'Black Marble') + ': Earth by day and night',
@@ -139,8 +140,8 @@ export function openAbout(): void {
   <h2>Is it live?</h2>
   <p>Every position is worked out for the exact moment on the clock, and the page opens on the present second at normal speed.
     Real motion is slow: use + beside the clock to speed it up, and “Back to live” to return. A chosen country or place is
-    always live. The Earth you see first is cloud-free NASA imagery with a real cloud picture over it, but not today’s
-    weather. Turn on “Latest Earth photo” in Options for NASA’s newest full
+    always live. The Earth you see first is cloud-free NASA imagery with a real cloud picture over it, most of it taken
+    on 29 July 2001, so it isn’t today’s weather. As you zoom in, sharper land and clouds load straight from NASA. Turn on “Latest Earth photo” in Options for NASA’s newest full
     day${app.globe.today ? `, ${new Date(app.globe.today + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''},
     clouds included. Each strip was taken around midday there. Near a pole in winter there is no daylight to take a picture
     in, so the usual one shows.</p>

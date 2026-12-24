@@ -1,8 +1,10 @@
 /** The side panel on a desk, the bottom sheet on a phone. One view at a time. */
+import { Body } from 'astronomy-engine';
 import { addToCalendar, EARLY } from './calendar.ts';
 import { $, apple, fill, clock, coord, esc, glyph, icon, km, light, num, span } from './dom.ts';
 import { flybyEntry } from './flybys.ts';
 import {
+  aboveMe,
   app,
   current,
   emit,
@@ -36,6 +38,7 @@ import {
   setFollow,
   setPlace,
   setRange,
+  setTime,
   setCountry,
   setWhole,
   scopeName,
@@ -71,6 +74,8 @@ import { BODIES, MAP_NOTE } from './bodies.ts';
 import { CRAFT_MODEL } from './deep-meta.ts';
 import { layoutSheet, sheetTo } from './sheet.ts';
 import { DAYS, WATCH, ahead, cityCalendars, passEntries, sightings, type Sighting } from './sightings.ts';
+import { BRIGHT, brightness, tonight, where, type Tonight } from './tonight.ts';
+import { TRAIN_DAYS, trains, watched, type Train } from './trains.ts';
 
 let page: 'main' | 'filters' = 'main',
   shown = 40,
@@ -195,6 +200,7 @@ function whole(): void {
   );
 }
 function main(): void {
+  if (state.scope === 'place' && state.tonight === 'planets') return planetPage();
   if (app.phase !== 'ready') {
     if (app.phase === 'error')
       return swap(
@@ -206,12 +212,14 @@ function main(): void {
       'loading',
     );
   }
+  if (state.scope === 'place' && state.tonight === 'trains' && !state.place) return trainPage();
   if (state.scope === 'place' && !state.place)
     return swap(
       `${tabs()}<h1>What’s above you?</h1><p class="note">${app.geoAllowed ? 'Share your location to see every satellite in range of you, and which ones you could spot tonight. It stays on this device.' : 'Search for your city, or tap your spot on the globe, to see every satellite in range of you and which ones you could spot tonight.'}</p><div class="acts">${app.geoAllowed ? `<button class="btn main" type="button" data-do="geo">${icon('pin')}Use my location</button>` : ''}<button class="btn${app.geoAllowed ? '' : ' main'}" type="button" data-do="city">${icon('search')}Search a city</button></div><p class="quiet" id="geoerr"></p>`,
       'noplace',
     );
   if (state.scope === 'earth') return whole();
+  if (state.tonight === 'trains') return trainPage();
   const place = state.scope === 'place',
     g = current;
   swap(
@@ -286,10 +294,17 @@ function toSee(): Sighting[] | null {
     now = Date.now(),
     key = [p.lat, p.lon, app.fetchedAt, Math.floor(now / 36e5)].join();
   if (seeing.key !== key) {
-    const a = ahead(app.sats, now - 6e5);
+    const a = ahead(app.sats, now - 6e5, DAYS, [...WATCH, ...trainsNow().map(watched)]);
     seeing = { key, list: a.courses.length ? sightings(a, p.lat, p.lon) : null };
   }
-  return seeing.list && seeing.list.filter((s) => s.to > now);
+  return seeing.list && seeing.list.filter((s) => s.to > now && (state.tonight !== 'trains' || s.what.page));
+}
+/** The trains that are up now, worked out again each hour. */
+let rolling = { key: '', list: [] as Train[] };
+function trainsNow(): Train[] {
+  const key = [app.fetchedAt, app.sats.length, Math.floor(Date.now() / 36e5)].join();
+  if (rolling.key !== key) rolling = { key, list: trains(app.sats, Date.now()) };
+  return rolling.list;
 }
 const hourOf = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 /** A calendar that keeps itself up to date. Each build makes these files. */
@@ -309,22 +324,114 @@ function cityCalendar(): string {
 function worth(): string {
   const l = toSee();
   if (!l) return '';
-  const away = Math.abs(state.place!.lon / 15 + new Date().getTimezoneOffset() / 60) > 3;
-  return `<h2>Worth going out for <small>next ${DAYS} days</small></h2>${
-    l.length
-      ? l
-          .map(
-            (s, i) =>
-              `<button class="row two see" type="button" data-cal="${i}" data-f="see${i}" title="Add to your calendar"><span class="nm">${s.name}<small>${s.high}° high, from the ${s.rise}</small></span><span class="cd">${hourOf(s.from)}</span>${icon('calendar')}</button>`,
-          )
-          .join('') +
-        `<p class="quiet">Tap one to add it to your calendar${apple() ? `, with a reminder ${EARLY} minutes before` : ''}.${away ? ' Times are in your own time zone.' : ''}</p>${l.length > 1 ? `<button class="link" type="button" data-do="calall" data-f="calall">${icon('calendar')}${apple() ? `Add all ${l.length}` : `Save all ${l.length} as a file`}</button>` : ''}`
-      : '<p class="note">The Space Station, Tiangong and Hubble don’t pass high in a dark sky here in that time.</p>'
-  }${cityCalendar()}`;
+  return `<h2>Worth going out for <small>next ${DAYS} days</small></h2>${passRows(l) || '<p class="note">The Space Station, Tiangong and Hubble don’t pass high in a dark sky here in that time.</p>'}${cityCalendar()}<div class="acts" style="margin:14px 0 4px"><button class="btn" type="button" data-do="planets">Planets tonight</button><button class="btn" type="button" data-do="trains">Starlink trains</button></div>`;
+}
+const farAway = () => Math.abs(state.place!.lon / 15 + new Date().getTimezoneOffset() / 60) > 3;
+/** Passes to add to a calendar, one by one or all together. */
+function passRows(l: Sighting[]): string {
+  return l.length
+    ? l
+        .map(
+          (s, i) =>
+            `<button class="row two see" type="button" data-cal="${i}" data-f="see${i}" title="Add to your calendar"><span class="nm">${s.name}<small>${s.high}° high, from the ${s.rise}</small>${s.gap ? `<small>${s.what.line!.of} lights, ${Math.round(s.gap)} seconds apart</small>` : ''}</span><span class="cd">${hourOf(s.from)}</span>${icon('calendar')}</button>`,
+        )
+        .join('') +
+        `<p class="quiet">Tap one to add it to your calendar${apple() ? `, with a reminder ${EARLY} minutes before` : ''}.${farAway() ? ' Times are in your own time zone.' : ''}</p>${l.length > 1 ? `<button class="link" type="button" data-do="calall" data-f="calall">${icon('calendar')}${apple() ? `Add all ${l.length}` : `Save all ${l.length} as a file`}</button>` : ''}`
+    : '';
+}
+
+// ---------- planets tonight, and Starlink trains ----------
+/** Both open from your place, and ask for it first. */
+const askPlace = (why: string) =>
+  `<p class="note">${why}</p><div class="acts">${app.geoAllowed ? `<button class="btn main" type="button" data-do="geo">${icon('pin')}Use my location</button>` : ''}<button class="btn${app.geoAllowed ? '' : ' main'}" type="button" data-do="city">${icon('search')}Search a city</button></div><p class="quiet" id="geoerr"></p>`;
+const tonightHead = (h: string) =>
+  `<button class="back" type="button" data-do="place" data-f="back">${icon('back')}${state.place ? `Above ${esc(scopeName())}` : 'What’s above me'}</button><h1 class="name">${h}</h1>${state.place ? `<p class="sub">From <button class="pick" type="button" data-do="pick" data-f="pick" aria-label="${esc(scopeName())}. Change">${state.place.name === 'you' ? 'your location' : esc(scopeName())}${icon('down')}</button></p>` : ''}`;
+const clockOf = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const backToGlobe = () =>
+  app.globe.mode === 'sky'
+    ? `<div class="acts" style="margin:14px 0 2px"><button class="btn main" type="button" data-do="look" data-f="look">${icon('eye')}Back to the globe</button></div>`
+    : '';
+let evening = { key: '', got: null as Tonight | null };
+function planetsNow(): Tonight {
+  const p = state.place!,
+    now = Date.now(),
+    key = [p.lat, p.lon, Math.floor(now / 6e5)].join();
+  if (evening.key !== key) evening = { key, got: tonight(p.lat, p.lon, now) };
+  return evening.got!;
+}
+function planetPage(): void {
+  if (!state.place)
+    return swap(
+      `${tonightHead('Planets you can see tonight')}${askPlace(app.geoAllowed ? 'Share your location to see which planets are up tonight, when, and where to look. It stays on this device.' : 'Search for your city, or tap your spot on the globe, to see which planets are up tonight, when, and where to look.')}<div class="scroll"></div>`,
+      'planets0',
+    );
+  const { night, up, not } = planetsNow(),
+    list = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0]),
+    away = [true, false].flatMap((near) => {
+      const n = not.filter((x) => x.near === near).map((x) => x.name);
+      return n.length
+        ? [`${list(n)} ${n.length > 1 ? 'are' : 'is'} ${near ? 'too close to the Sun' : 'not high enough while it is dark'}.`]
+        : [];
+    }),
+    planets = up.filter((s) => s.lit === undefined).length;
+  swap(
+    `${tonightHead('Planets you can see tonight')}${backToGlobe()}<div class="scroll">${
+      !night
+        ? '<p class="note">The sky doesn’t get dark here in the next 24 hours.</p>'
+        : `<p class="note">${night[0] <= Date.now() ? `It is dark until ${clockOf(night[1])}.` : `It is dark from ${clockOf(night[0])} to ${clockOf(night[1])}.`}${planets ? '' : ' No bright planet is up in that time.'}</p>${up
+            .map(
+              (s) =>
+                `<button class="row two see planet" type="button" data-planet="${s.id}" data-f="p${s.id}" title="See where it stands in the sky"><span class="nm">${s.name}<small>${s.lit === undefined ? brightness(s.mag) : `${Math.round(s.lit * 100)}% lit`}</small><small>${s.high}° high in the ${s.side} at ${clockOf(s.best)}</small></span><span class="cd">${clockOf(s.from)} to ${clockOf(s.to)}</span>${icon('eye')}</button>`,
+            )
+            .join(
+              '',
+            )}<p class="quiet">Tap one to see where it stands among the stars. The times are when it is more than 10° up in a dark sky.${farAway() ? ' They are in your own time zone.' : ''}</p>${away.map((t) => `<p class="quiet">${t}</p>`).join('')}`
+    }</div>`,
+    'planets',
+  );
+}
+/** To the sky of tonight, turned to that planet: now if it is up already, else when it stands highest. */
+function lookAt(id: string): void {
+  const s = planetsNow().up.find((x) => x.id === id);
+  if (!s) return;
+  const now = Date.now(),
+    up = s.from <= now && now <= s.to;
+  if (up) goLive();
+  else setTime(s.best);
+  const body = [...BRIGHT, Body.Moon].find((b) => b.toLowerCase() === id)!,
+    w = where(body, state.place!.lat, state.place!.lon, up ? now : s.best);
+  lookUp(true, w);
+  if (innerWidth < 761) sheetTo('peek');
+  draw();
+}
+function trainPage(): void {
+  const all = trainsNow(),
+    t = all[0],
+    h = tonightHead('Starlink trains tonight'),
+    about = t
+      ? `<p class="note">${all.length > 1 ? `${all.length} trains are up. The closest has` : 'One train is up:'} ${t.sats.length} satellites in a line, about ${Math.round(t.gap)} seconds apart and ${num(Math.round(t.height / 10) * 10)} km high.</p>`
+      : '<p class="note">No train is up right now. After a launch the satellites fly in a line for a few days, then spread out. The next one appears here by itself.</p>',
+    follow = t
+      ? `<div class="acts" style="margin:10px 0 2px"><button class="btn${state.place ? ' main' : ''}" type="button" data-do="train" data-f="train">${icon('eye')}Follow it on the map</button></div>`
+      : '';
+  if (!state.place)
+    return swap(
+      `${h}${about}${follow}${askPlace(app.geoAllowed ? 'Share your location to see when one passes over you in a dark sky. It stays on this device.' : 'Search for your city, or tap your spot on the globe, to see when one passes over you in a dark sky.')}<div class="scroll"></div>`,
+      'trains0',
+    );
+  const l = toSee() ?? [];
+  swap(
+    `${h}${about}${follow}<div class="scroll">${
+      t
+        ? `<h2>Over you <small>next ${TRAIN_DAYS} days</small></h2>${passRows(l) || `<p class="note">It doesn’t pass high in a dark sky here in that time.${Math.abs(state.place.lat) > t.mid.inc + 8 ? ` It stays within ${Math.round(t.mid.inc)}° of the equator.` : ''}</p>`}<p class="quiet">These satellites steer as they climb, so a time can be a minute or so out. Go out a few minutes early.</p>`
+        : ''
+    }</div>${innerWidth < 761 ? '' : foot()}`,
+    'trains',
+  );
 }
 function toCalendar(l: Sighting[]): void {
   const n = /^(you|this spot)$/.test(state.place!.name) ? '' : state.place!.name;
-  tellMore(addToCalendar('Space stations to see', passEntries(l, n, SITE), SITE, 'overhead-passes.ics'));
+  tellMore(addToCalendar('Passes to see', passEntries(l, n, SITE), SITE, 'overhead-passes.ics'));
 }
 const tellMore = ({ say, more }: ReturnType<typeof addToCalendar>) => say && toast(say, more);
 
@@ -343,7 +450,7 @@ function detail(): void {
     `<button class="back" type="button" data-do="close" data-f="close">${icon('back')}${state.scope === 'earth' ? 'Whole Earth' : `Above ${esc(scopeName())}`}</button><h1 class="name">${esc(s.name)}</h1><p class="sub" style="display:flex;align-items:center;gap:8px">${glyph(s.purpose, c.color)}${c.id === 'none' ? 'Purpose not listed' : esc(c.name)}</p>
   <div class="now"><div><b id="dalt"></b>altitude</div><div><b id="dspd"></b>speed</div><div style="grid-column:1/-1"><b id="dpos"></b><span id="dover"></span></div></div>
   <div class="acts"><button class="btn${state.follow ? ' on' : ''}" type="button" data-do="follow" data-f="follow" aria-pressed="${state.follow}"${sky ? ' disabled' : ''}>${state.follow ? 'Following' : 'Follow'}</button><button class="btn" type="button" data-do="pass" data-f="pass">Next pass over me</button></div><div id="passo">${passText}</div>
-  <div class="scroll"><dl><dt>Owner</dt>${val(s.owner ? (OWNERS[s.owner] ?? s.owner) : '')}<dt>Launched</dt>${val(dateText(s.launch))}<dt>Status</dt>${val(STATUS[s.status] ?? '')}<dt>Period</dt><dd>${s.period < 180 ? `${num(s.period, 1)} min` : `${num(s.period / 60, 2)} h`}</dd><dt>Inclination</dt><dd>${num(s.inc, 2)}°</dd><dt>Orbit</dt><dd>${ORBIT_NAME[s.orbit]} (${s.orbit})</dd><dt>Lowest, highest</dt><dd>${num(s.perigee)}, ${num(s.apogee)} km</dd>${s.constel ? `<dt>Constellation</dt><dd>${esc(s.constel)}</dd>` : ''}<dt>Type</dt>${val(OBJECT_TYPE[s.type] ?? '')}${s.docked.length ? `<dt>Docked with it</dt><dd>${esc(s.docked.join(', '))}</dd>` : ''}<dt>NORAD ID</dt><dd>${s.id}</dd><dt>Designator</dt>${val(s.cospar)}<dt>Orbit measured</dt><dd>${Math.abs(state.time - s.epoch) < 3600000 ? 'within the hour' : span(Math.abs(state.time - s.epoch)) + (state.time > s.epoch ? ' earlier' : ' later')}</dd></dl>
+  <div class="scroll"><dl><dt>Owner</dt>${val(s.owner ? (OWNERS[s.owner] ?? s.owner) : '')}<dt>Launched</dt>${val(dateText(s.launch))}<dt>Status</dt>${val(STATUS[s.status] ?? '')}<dt>Period</dt><dd>${s.period < 180 ? `${num(s.period, 1)} min` : `${num(s.period / 60, 2)} h`}</dd><dt>Inclination</dt><dd>${num(s.inc, 2)}°</dd><dt>Orbit</dt><dd>${ORBIT_NAME[s.orbit]} (${s.orbit})</dd><dt>Lowest, highest</dt><dd>${num(s.perigee)}, ${num(s.apogee)} km</dd>${s.constel ? `<dt>Constellation</dt><dd>${esc(s.constel)}</dd>` : ''}<dt>Type</dt>${val(OBJECT_TYPE[s.type] ?? '')}${s.docked.length ? `<dt>Docked with it</dt><dd>${esc(s.docked.join(', '))}</dd>` : ''}<dt>NORAD ID</dt>${s.id < 1e8 ? `<dd>${s.id}</dd>` : '<dd class="none">Too new to have one</dd>'}<dt>Designator</dt>${val(s.cospar)}<dt>Orbit measured</dt><dd>${Math.abs(state.time - s.epoch) < 3600000 ? 'within the hour' : span(Math.abs(state.time - s.epoch)) + (state.time > s.epoch ? ' earlier' : ' later')}</dd><dt>Data updated</dt><dd>${age()}</dd></dl>
   <p class="quiet" style="margin:14px 0 26px">${ex ? 'Model by NASA' : `Representative model: a typical ${KIND_NAME[kindOf(s)]}, not this exact one`}. Drawn far larger than life. Positions are estimates and not for collision avoidance or safety use.</p></div>`,
     'sat' + s.i,
   );
@@ -1235,6 +1342,7 @@ export function initPanel(): void {
     if (d.sat) return select(+d.sat);
     if (d.body) return void toDeep(d.body);
     if (d.cal) return toCalendar([toSee()![+d.cal]]);
+    if (d.planet) return lookAt(d.planet);
     if (d.tab) {
       state.tab = +d.tab as 0 | 1;
       shown = 40;
@@ -1294,7 +1402,15 @@ export function initPanel(): void {
       case 'country':
         return state.country ? setCountry(state.country) : openSearch('country');
       case 'place':
+        return aboveMe();
+      case 'planets':
+      case 'trains':
+        state.tonight = d.do;
         return setPlace(state.place, !!state.place);
+      case 'train': {
+        const t = trainsNow()[0];
+        return void (t && select(t.mid.i, true));
+      }
       case 'pick':
         return openSearch(state.scope === 'place' ? 'city' : 'country');
       case 'geo':
@@ -1332,6 +1448,7 @@ export function initPanel(): void {
         return void pass();
       case 'tosee':
         if (state.selected >= 0) select(-1);
+        state.tonight = '';
         if (state.scope !== 'place') setPlace(state.place);
         state.tab = 1;
         return draw();
@@ -1342,6 +1459,7 @@ export function initPanel(): void {
       case 'calall':
         return toCalendar(toSee()!);
       case 'look':
+        if (state.tonight && !state.live) goLive();
         lookUp(app.globe.mode !== 'sky');
         if (innerWidth < 761) sheetTo(app.globe.mode === 'sky' ? 'peek' : 'half');
         return draw();

@@ -32,7 +32,7 @@ test('it can be seen all through a pass, and not just before or after', () => {
   let n = 0;
   for (const [lat, lon] of [NEW_YORK, [12.97, 77.56], [-33.87, 151.21], [51.5, -0.12], [64.1, -21.9]] as const)
     for (const s of sightings(sky, lat, lon)) {
-      const at = sky.courses.find((c) => c.id === s.id)!.at,
+      const at = sky.courses.find((c) => c.what.id === s.id)!.at,
         seen = (t: number) => {
           const p = at(t)!;
           return look(lat, lon, p).el >= 10 && sunlit(p, sunEcef(t)) && sunElevation(lat, lon, t) < -6;
@@ -62,7 +62,7 @@ test('a pass that starts at its highest isn’t said to climb', () => {
   for (const [lat, lon] of [NEW_YORK, [51.5, -0.12], [12.97, 77.56], [-33.87, 151.21]] as const)
     for (const s of sightings(sky, lat, lon)) {
       const climbs = calendar([s], '', site, from).replace(/\r\n /g, '').includes('climbs to'),
-        first = look(lat, lon, sky.courses.find((c) => c.id === s.id)!.at(s.from)!).el;
+        first = look(lat, lon, sky.courses.find((c) => c.what.id === s.id)!.at(s.from)!).el;
       assert.ok(climbs ? first < s.high : first > s.high - 1.5, `${s.name}, from ${first}° to ${s.high}°`);
       said[+climbs] = true;
     }

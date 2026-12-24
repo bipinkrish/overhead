@@ -1,4 +1,6 @@
 /** GLSL. Everything is linear light; the last pass turns it into film. */
+import { PIECES } from './tiles.ts';
+
 export const NOISE = /* glsl */ `
 float hash(vec3 p){p=fract(p*vec3(.3183099,.3678794,.2718282)+vec3(.1,.37,.73));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
@@ -7,14 +9,19 @@ float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.
 
 // ---------- Earth, near and far ----------
 export const earthVert = /* glsl */ `varying vec2 vUv;varying vec3 vN,vW;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
-export const earthFrag = /* glsl */ `
+export const earthFrag = /* glsl */ `${PIECES}
+uniform sampler2DArray tLand;uniform highp sampler2D tLandPage;uniform vec3 uLand;uniform sampler2D tTone;
 uniform sampler2D tDay,tPack,tLights,tNormal,tCloud,tField,tToday;uniform float uToday;uniform vec3 uSun,uPole;uniform vec4 uWin;uniform float uL8,uCloudRot,uFocus,uRange,uPlace,uReady,uClouds;
 varying vec2 vUv;varying vec3 vN,vW;
 void main(){
   vec3 n=normalize(vN),v=normalize(cameraPosition-vW),l=uSun,e=normalize(cross(uPole,n)+1e-5),nn=cross(n,e);
   // the newest day from orbit, where the satellites had daylight; elsewhere the older picture
   vec3 td=texture2D(tToday,vUv).rgb;float has=uToday*smoothstep(.012,.05,max(textureLod(tToday,vUv,5.).g,textureLod(tToday,vUv,5.).b))*smoothstep(.0,.004,max(td.g,td.b));
-  vec3 al=texture2D(tDay,vUv).rgb;vec4 pk=texture2D(tPack,vUv);float land=smoothstep(.35,.65,pk.g),sea=1.-land;
+  vec3 al=texture2D(tDay,vUv).rgb;vec4 pk=texture2D(tPack,vUv);float land=smoothstep(.35,.65,pk.g);
+  // close up, NASA's sharper land in the tone of our own map; its sea is one flat near-black
+  if(uLand.z>0.){vec2 dx=dFdx(vUv),dy=dFdy(vUv);vec3 tone=texture2D(tTone,vUv).rgb;Piece ps[2];pieces(tLandPage,uLand,vUv,ps[0],ps[1]);
+   for(int i=0;i<2;i++)if(ps[i].w>0.){vec3 c=dots(tLand,ps[i],dx,dy);float dry=smoothstep(.003,.010,c.r+c.g),w=ps[i].w*uLand.z;al=mix(al,mix(vec3(.0130,.0439,.1811),c*tone,dry),w);land=mix(land,dry,w);}}
+  float sea=1.-land;
   vec3 nt=texture2D(tNormal,vUv).xyz*2.-1.;vec3 bn=normalize(n+(e*nt.x+nn*nt.y)*1.25*land);
   float g0=dot(n,l),m0=max(dot(bn,l),0.),mu=clamp(dot(n,v),1e-3,1.),day=smoothstep(-.06,.14,g0);
   // clouds throw their shadow away from the Sun
@@ -43,9 +50,20 @@ void main(){
   col+=vec3(.10,.22,.46)*line*uFocus*.6+vec3(.0008,.003,.008)*reach*uFocus;
   gl_FragColor=vec4(mix(vec3(.002,.005,.012)*(1.+2.*pow(1.-mu,3.)),col,uReady),1.);
 }`;
-export const cloudFrag = /* glsl */ `
+export const cloudFrag = /* glsl */ `${PIECES}
+uniform sampler2DArray tVeil;uniform highp sampler2D tVeilPage;uniform vec3 uVeil;
 uniform sampler2D tCloud,tToday;uniform vec3 uSun;uniform float uCloudRot,uClouds,uThin,uToday;varying vec2 vUv;varying vec3 vN,vW;
-void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);vec2 q=vUv+vec2(uCloudRot,0.);float t=texture2D(tCloud,q).r,c=smoothstep(.07,.88,t),m=dot(n,uSun);
+void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);vec2 q=vUv+vec2(uCloudRot,0.);float t=texture2D(tCloud,q).r,m=dot(n,uSun);
+ // close up, detail from the day's own photograph: how each spot compares with its surroundings, so the clouds keep their place and weight.
+ // The satellite's strips leave black gaps. Near one, our own picture stays
+ if(uVeil.z>0.){vec2 dx=dFdx(q),dy=dFdy(q);Piece a,b;pieces(tVeilPage,uVeil,q,a,b);if(b.w<=0.)b=a;if(b.w>0.){
+  const vec2 w=vec2(1./4096.,0.),h=vec2(0.,1./2048.);float r=dots(tVeil,b,dx,dy).r,m0=dots(tVeil,b,w,h).r;Piece l=b,k=b;l.at.x-=w.x*1.5*b.g.x;k.at.x+=w.x*1.5*b.g.x;
+  float ok=smoothstep(.015,.035,min(r,min(dots(tVeil,l,dx,dy).r,dots(tVeil,k,dx,dy).r))),off=0.;
+  for(int i=1;i<4;i++){l.at.x-=w.x*3.5*b.g.x;k.at.x+=w.x*3.5*b.g.x;off+=smoothstep(.01,.035,min(dots(tVeil,l,w*3.,h).r,dots(tVeil,k,w*3.,h).r));}
+  ok*=off/3.; // fades out over the last 100 km or so before a gap
+  vec2 e=min(b.at.xy,1.-b.at.xy)/abs(b.g*vec2(w.x,h.y));ok*=smoothstep(.2,1.5,min(e.x,e.y)); // the surroundings stop at a square's edge
+  t=mix(t,min(t*min(pow(r/max(m0,.02),2.2),2.6),max(t,.85)),ok*b.w*uVeil.z);}}
+ float c=smoothstep(.07,.88,t);
  // relief: brighter on the side of each bank that faces the Sun
  vec3 e=normalize(cross(vec3(0.,1.,0.),n)+1e-5),nn=cross(n,e);float gx=texture2D(tCloud,q+vec2(.0009,0.)).r-texture2D(tCloud,q-vec2(.0009,0.)).r,gy=texture2D(tCloud,q+vec2(0.,.0018)).r-texture2D(tCloud,q-vec2(0.,.0018)).r;
  float lit=clamp(1.-(gx*dot(uSun,e)+gy*dot(uSun,nn))*1.6,.55,1.45);

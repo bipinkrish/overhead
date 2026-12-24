@@ -176,9 +176,27 @@ export function parseCsv(text: string): Record<string, string>[] {
   return out;
 }
 
+/** Satellites too new for the list, from scripts/fetch-new.mjs. Their orbits are no good after a few days. */
+export interface Newest {
+  made: string;
+  rows: Record<string, any>[];
+}
+/** The list with those added that it doesn't have yet. */
+export function withNewest(gp: Record<string, string>[], text: string, now: number): Record<string, any>[] {
+  let n: Newest;
+  try {
+    n = JSON.parse(text);
+  } catch {
+    return gp; // no such file
+  }
+  if (!(now - Date.parse(n?.made) < 5 * 864e5) || !Array.isArray(n.rows)) return gp;
+  const have = new Set(gp.map((r) => r.OBJECT_NAME));
+  return [...gp, ...n.rows.filter((r) => !have.has(r.OBJECT_NAME))];
+}
+
 const MU = 398600.4418;
 export function buildSats(
-  gp: Record<string, string>[],
+  gp: Record<string, any>[],
   satcat: Map<number, Record<string, string>>,
   groups: Record<string, number[]>,
 ): Sat[] {

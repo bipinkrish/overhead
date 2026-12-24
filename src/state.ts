@@ -32,6 +32,8 @@ export const state = {
   scope: 'earth' as 'earth' | 'country' | 'place',
   country: CONFIG.startCountry as string,
   place: null as Place | null,
+  /** What there is to see from your place, on a view of its own. */
+  tonight: '' as '' | 'planets' | 'trains',
   range: CONFIG.nearbyKm,
   minEl: CONFIG.minElevation,
   tab: 0 as 0 | 1,
@@ -120,6 +122,7 @@ export function encode(norad: number | null, timed = !state.live): string {
     if (f.hideStarlink) t.push('x');
     if (norad) t.push('n' + norad);
     if (norad && state.follow) t.push('f');
+    if (state.scope === 'place' && !norad) t.push('m' + state.tonight.slice(0, 1)); // that it is about you, never where you are
   }
   if (timed) t.push('t' + Math.round(state.time / 60000).toString(36));
   return t.join('-');
@@ -151,6 +154,10 @@ export function decode(hash: string): { norad: number | null; body: string } {
           state.country = v;
           state.scope = 'country';
         }
+        break;
+      case 'm':
+        state.scope = 'place';
+        state.tonight = v === 'p' ? 'planets' : v === 't' ? 'trains' : '';
         break;
       case 'r':
         if (+v >= 0 && +v <= 2000) state.range = +v;

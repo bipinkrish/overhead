@@ -150,7 +150,7 @@ export class Cosmos {
     this.scene.add(this.light, this.hemi);
     const tex = (u: string, s = false, mono = false) => this.texture(u, s, mono);
     this.scene.add(this.solar);
-    this.globe = new Globe(this.solar, tex, !phone && this.renderer.capabilities.maxTextureSize >= 8192);
+    this.globe = new Globe(this.solar, tex, !phone && this.renderer.capabilities.maxTextureSize >= 8192, this.renderer);
     this.globe.root.scale.setScalar(E);
     this.space = new Space(this.solar, this.globe.root, tex);
     this.stars = new Stars(this.scene);

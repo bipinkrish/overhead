@@ -121,6 +121,7 @@ else {
           if (i > 150) throw new Error(`/${p.at}/ didn’t open`);
           await wait(200);
         }
+        if (p.card) await run(p.card);
         await run(`(${dress})(${JSON.stringify(p.title)})`);
         await run(`(${rest})(${STILL})`);
         const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 86 });
