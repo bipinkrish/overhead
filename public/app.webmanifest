@@ -1,7 +1,6 @@
 {
   "id": "./",
-  "name": "Overhead: live 3D map of space",
-  "short_name": "Overhead",
+  "name": "Overhead",
   "description": "Explore from the edge of the universe to the satellites overhead in a live 3D map of space, with planets, moons, stars and galaxies all at true scale.",
   "lang": "en",
   "start_url": "./",
