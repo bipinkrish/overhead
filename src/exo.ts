@@ -7,16 +7,17 @@ import type { System } from './data.ts';
 import { DAY, days } from './ephem.ts';
 import { AUU, E, RKM, clamp, smooth } from './scales.ts';
 import { NOISE } from './shaders.ts';
-import { coronaFrag, sunFrag } from './space.ts';
+import { STAR_DIM, coronaFrag, sunFrag } from './space.ts';
 import type { Label } from './space.ts';
 
 type V3 = THREE.Vector3;
 const V = THREE.Vector3;
+/** Temperature in kelvin, then its colour in linear light. The Sun's is the true one. Cool stars are stronger than life, because the film look pales bright colours and would leave them white. */
 const HUES: [number, number, number, number][] = [
   [2400, 1.0, 0.3, 0.07],
   [3200, 1.0, 0.42, 0.14],
   [4500, 1.0, 0.64, 0.33],
-  [5800, 1.0, 0.82, 0.58],
+  [5772, 1.0, 0.88, 0.82],
   [7500, 0.96, 0.97, 1.0],
   [10000, 0.74, 0.88, 1.16],
   [20000, 0.56, 0.75, 1.28],
@@ -107,7 +108,6 @@ export class Exo {
   private T = { value: 0 };
   private G = { value: 0 };
   private hue = { value: new V(1, 1, 1) };
-  private one = { value: 1 };
   private S = { value: new V() };
   private sr = { value: 1.95 };
   private see = { value: 1 };
@@ -118,7 +118,7 @@ export class Exo {
   private dots: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private px0 = { value: 1 };
   constructor(scene: THREE.Object3D) {
-    const su = { uT: this.T, uG: this.G, uHue: this.hue, uK: this.one };
+    const su = { uT: this.T, uG: this.G, uHue: this.hue };
     this.ball = new THREE.Mesh(
       this.sph,
       new THREE.ShaderMaterial({
@@ -372,7 +372,7 @@ export class Exo {
     this.T.value = now / 1000;
     const sd = cam.distanceTo(this.S.value);
     this.see.value = smooth(1.2, 4, (this.R / Math.max(sd, 1e-6)) * pxk) * fade;
-    this.G.value = smooth(9, 5, sd / this.R) * +(focus < 0);
+    this.G.value = STAR_DIM * smooth(9, 5, sd / this.R) * +(focus < 0);
     this.ball.rotation.y = (now / 1000) * 0.004;
     for (let j = 0; j < this.balls.length; j++) {
       const b = this.balls[j],

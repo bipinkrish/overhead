@@ -41,10 +41,12 @@ void main(){
 }`;
 const airV = /* glsl */ `varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const airF = /* glsl */ `uniform vec3 uAir,uC,uS;uniform float uR,uAirK;varying vec3 vW;uniform vec3 uRingN;uniform float uF;vec3 rnd(vec3 p){return p+uRingN*dot(p,uRingN)*uF;}void main(){vec3 o=rnd(cameraPosition-uC),d=normalize(rnd(vW-cameraPosition)),l=normalize(uS-uC);float t=max(-dot(o,d),0.);vec3 p=o+d*t;float h=length(p)/uR-.996;if(h<-.01)discard;h=max(h,0.);float g=dot(normalize(p),l);float day=smoothstep(-.35,.35,g),back=pow(max(dot(d,l),0.),6.);vec3 c=uAir*(exp(-h/.010)*.46+exp(-h/.034)*.17)*day;c+=mix(uAir,vec3(1.,.52,.24),.6)*exp(-h/.018)*back*exp(-g*g*9.)*1.1;gl_FragColor=vec4(c*uAirK,1.);}`;
-export const sunFrag = /* glsl */ `${NOISE} uniform float uT,uG,uK;uniform vec3 uHue;varying vec2 vUv;varying vec3 vN,vW,vT;varying vec3 vP;void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float mu=max(dot(n,v),0.);vec3 p=vP;
- vec3 q=p*5.+vec3(0.,uT*.03,0.);float w=fbm(q),w2=fbm(q*1.7+w*2.4+4.),g=fbm(p*26.+w2*3.4+uT*.05),fine=noise(p*120.+g*4.+uT*.12);float cell=clamp(smoothstep(.30,.72,g)*.62+fine*.24+smoothstep(.42,.66,w2)*.34-.06,0.,1.2);float band=exp(-pow((abs(p.y)-.32)/.17,2.));float spot=smoothstep(.615,.68,fbm(p*4.3+11.))*band;float fac=smoothstep(.50,.66,fbm(p*6.2+w2*1.5+3.))*(.35+band);
- float limb=.34+.66*pow(mu,.55);vec3 c=mix(vec3(1.75,.50,.085),vec3(4.7,2.45,.80),cell)*limb;c+=vec3(1.9,1.05,.42)*fac*(1.-mu*.7);c*=1.-spot*.72;c+=vec3(1.9,.45,.08)*pow(1.-mu,3.)*.8;c*=mix(vec3(1.),mix(vec3(.40,.27,.16),vec3(.26),uK),uG);c=mix(c,uHue*dot(c,vec3(.36,.46,.18))*1.25,uK);gl_FragColor=vec4(c,1.);}`;
-export const coronaFrag = /* glsl */ `${NOISE} uniform float uT,uG,uSee,uK;uniform vec3 uHue;varying vec2 vUv;void main(){vec2 p=(vUv-.5)*2.;float r=length(p)*5.2;if(r>5.2)discard;vec2 d=p/max(length(p),1e-4);float st=fbm(vec3(d*2.6,uT*.012))*.75+fbm(vec3(d*8.,r*.25-uT*.02))*.42;float e=max(r-1.,0.);float a=exp(-e*2.9)*.95+exp(-e*.92)*.16*(.35+st*1.5);a*=uSee*smoothstep(.93,1.02,r)*(1.-smoothstep(3.6,5.2,r));gl_FragColor=vec4(mix(mix(vec3(1.,.66,.36),vec3(1.,.42,.14)*.62,uG),uHue*mix(.60,.24,uG),uK)*a*.62,1.);}`;
+/** The face of a star in its own colour. The edge warms as it darkens, as in photographs of the Sun. */
+export const sunFrag = /* glsl */ `${NOISE} uniform float uT,uG;uniform vec3 uHue;varying vec2 vUv;varying vec3 vN,vW,vT;varying vec3 vP;void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float mu=max(dot(n,v),0.);vec3 p=vP;
+ vec3 q=p*5.+vec3(0.,uT*.03,0.);float w=fbm(q),w2=fbm(q*1.7+w*2.4+4.),g=fbm(p*26.+w2*3.4+uT*.05),fine=noise(p*120.+g*4.+uT*.12);float cell=clamp(smoothstep(.30,.72,g)*.62+fine*.24+smoothstep(.42,.66,w2)*.34-.06,0.,1.2);cell=mix(cell,.72,.5);float band=exp(-pow((abs(p.y)-.32)/.17,2.));float spot=smoothstep(.615,.68,fbm(p*4.3+11.))*band;float fac=smoothstep(.50,.66,fbm(p*6.2+w2*1.5+3.))*(.35+band);
+ float limb=.34+.66*pow(mu,.55);vec3 c=mix(vec3(1.75,.50,.085),vec3(4.7,2.45,.80),cell)*limb;c+=vec3(1.9,1.05,.42)*fac*(1.-mu*.7);c*=1.-spot*.72;c+=vec3(1.9,.45,.08)*pow(1.-mu,3.)*.8;c=uHue*dot(c,vec3(.36,.46,.18))*1.25*mix(1.,.26,uG);c*=mix(vec3(1.),vec3(1.,.80,.60),.8*pow(1.-mu,1.6));gl_FragColor=vec4(c,1.);}`;
+/** The glow round a star. Any brighter and it hides the names beside it. */
+export const coronaFrag = /* glsl */ `${NOISE} uniform float uT,uG,uSee;uniform vec3 uHue;varying vec2 vUv;void main(){vec2 p=(vUv-.5)*2.;float r=length(p)*5.2;if(r>5.2)discard;vec2 d=p/max(length(p),1e-4);float st=fbm(vec3(d*2.6,uT*.012))*.75+fbm(vec3(d*8.,r*.25-uT*.02))*.42;float e=max(r-1.,0.);float a=exp(-e*2.9)*.95+exp(-e*.92)*.16*(.35+st*1.5);a*=uSee*smoothstep(.93,1.02,r)*(1.-smoothstep(3.6,5.2,r));gl_FragColor=vec4(uHue*mix(.36,.144,uG)*a*.62,1.);}`;
 const ringFrag = /* glsl */ `uniform sampler2D tRing;uniform vec3 uS;uniform vec3 uC;uniform float uR;varying vec3 vW;varying float vR;uniform vec3 uRingN;uniform float uF;vec3 rnd(vec3 p){return p+uRingN*dot(p,uRingN)*uF;}void main(){float u=(vR-1.236)/(2.327-1.236);vec4 t=texture2D(tRing,vec2(u,.5));vec3 l=normalize(uS-vW),v=normalize(cameraPosition-vW),p=vW-uC;
  vec3 ps=rnd(p),ls=normalize(rnd(l));float b=dot(ps,ls),d2=dot(ps,ps)-b*b,pr=sqrt(max(d2,0.))/uR;float sh=b<0.?smoothstep(.955,1.0,pr):1.;
  float same=dot(uRingN,l)*dot(uRingN,v)>0.?1.:0.;float inc=clamp(abs(dot(uRingN,l))*4.5,.35,1.);float phase=.75+.6*pow(max(dot(l,v),0.),8.);float back=pow(max(dot(-l,v),0.),4.);
@@ -105,6 +107,11 @@ const YEARS: Record<string, number> = {
 };
 /** Lines that end at a spacecraft take ever shorter steps on the way in, measured from the craft itself, so they stay sharp however far it is from the Sun. */
 const NEAR = 26;
+/** Sunlight as it looks in space: a 5,772 K black body, which is white with a trace of warmth. */
+const SUN_WHITE = 0xfff1ea;
+const SUNLIGHT = new THREE.Color(SUN_WHITE);
+/** How far a star dims up close, 0 to 1. Less and its glow hides the surface, more and white turns to grey rock. */
+export const STAR_DIM = 0.68;
 export const isPast = (c: Craft) => c.end < days(Date.parse(c.generated + 'T00:00:00Z'));
 export const lastDay = (c: Craft) => Math.min(c.end, c.t[c.t.length - 1]);
 
@@ -199,8 +206,7 @@ export class Space {
               uniforms: {
                 uT: this.sunT,
                 uG: this.sunG,
-                uK: { value: 0 },
-                uHue: { value: new V(1, 1, 1) },
+                uHue: { value: SUNLIGHT },
                 uR: u.uR,
                 uC: u.uC,
                 uRingN: u.uRingN,
@@ -245,8 +251,7 @@ export class Space {
         uniforms: {
           uT: this.sunT,
           uG: this.sunG,
-          uK: { value: 0 },
-          uHue: { value: new V(1, 1, 1) },
+          uHue: { value: SUNLIGHT },
           uSR: this.sunR,
           uO: this.sun,
           uSee: this.sunSee,
@@ -346,7 +351,7 @@ export class Space {
     this.dots = pts(BODIES.length);
     this.trail.visible = this.beam.visible = false;
     const tints: Record<string, number> = {
-        sun: 0xffe2b0,
+        sun: SUN_WHITE,
         mercury: 0xb8aba0,
         venus: 0xffe9c4,
         earth: 0x9cc4ff,
@@ -829,7 +834,7 @@ export class Space {
     for (const b of this.belts) b.visible = this.beltU.uA.value > 0.004;
     const sd = c.distanceTo(this.sun.value);
     this.sunSee.value = smooth(1.2, 4, (this.sunR.value / Math.max(sd, 1e-6)) * pxk) * this.fade;
-    this.sunG.value += ((close === 'sun' && sd < this.sunR.value * 6 ? 1 : 0) - this.sunG.value) * k(2.5);
+    this.sunG.value += ((close === 'sun' && sd < this.sunR.value * 6 ? STAR_DIM : 0) - this.sunG.value) * k(2.5);
     this.fill.value += ((close && close !== 'earth' ? 0.007 : close === 'earth' ? 0.003 : 0.085) - this.fill.value) * k(3);
     const dp = this.dots.geometry.attributes.position as THREE.BufferAttribute,
       ds = this.dots.geometry.attributes.sz as THREE.BufferAttribute,
