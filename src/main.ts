@@ -50,6 +50,8 @@ import { initScale, initTime } from './timebar.ts';
 import { initSheet, layoutSheet, sheetTo } from './sheet.ts';
 import { labels, words } from './labels.ts';
 import { savePicture } from './picture.ts';
+import { pov, stop } from './pov.ts';
+import { initInstall, install, installable } from './install.ts';
 import { choices, keep } from './options.ts';
 import { EMBED } from './embed.ts';
 import { initFramed } from './framed.ts';
@@ -104,8 +106,26 @@ function tools(): void {
     '<hr>' +
     bar('n-me', 'pin', 'Above me', 'What’s above me') +
     bar('n-iss', 'station', 'Space Station', 'Follow the Space Station') +
-    bar('n-1', 'planet', 'Solar System');
+    bar('n-1', 'planet', 'Solar System') +
+    `<button type="button" id="n-pov" title="Point your phone at the sky to see what is there">${icon('pov')}POV</button>` +
+    bar(
+      'n-install',
+      'install',
+      'Install',
+      'Install Overhead as an app',
+      ` aria-haspopup="dialog" aria-expanded="false"${installable() ? '' : ' hidden'}`,
+    );
   ways();
+  initInstall(() => ($('n-install').hidden = !installable()));
+  $('n-pov').onclick = () => {
+    closeOptions();
+    closeShare();
+    void pov();
+  };
+  $('n-install').onclick = () => {
+    closeOptions();
+    install();
+  };
   for (const [id, go] of [
     ['n-me', aboveMe],
     ['n-iss', toStation],
@@ -359,6 +379,7 @@ addEventListener('keydown', (e: KeyboardEvent) => {
   // an embedded map leaves the other keys to the page around it
   if (EMBED && !/^(Arrow\w+|[-+=_ ])$/.test(e.key)) return;
   if (e.key === 'Escape') {
+    if ('pov' in document.body.dataset) return stop();
     if ($('share')) return closeShare();
     if ($('opts') && $('search').hidden) return closeOptions();
     if (document.body.dataset.hud === 'off' && $('search').hidden) return hud(true);
@@ -526,6 +547,7 @@ function hover(x: number, y: number): void {
   }
 }
 function tap(x: number, y: number, touch: boolean): void {
+  if ('pov' in document.body.dataset) return;
   tip.classList.remove('on');
   const c = app.cosmos,
     g = app.globe,

@@ -14,8 +14,10 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { D2R, R2D, geodetic } from './astro.ts';
+import { part } from './attitude.ts';
 import { Globe, dirOf, type Mode, type Pose } from './globe.ts';
 import { environment } from './models.ts';
 import { E, clamp, ease, lightYears, smooth } from './scales.ts';
@@ -122,6 +124,13 @@ export class Cosmos {
   private gcLy = 1e9;
   private gup = new V(0, 1, 0);
   private composer: EffectComposer;
+  /** The phone's camera under the sky. Black lets it through, as two slides in one projector would. */
+  private film = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, t: { value: null }, part: { value: new THREE.Vector2(1, 1) }, k: { value: 0 } },
+    vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `uniform sampler2D tDiffuse,t;uniform vec2 part;uniform float k;varying vec2 u;
+void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5)*part).rgb;gl_FragColor=vec4(1.-(1.-v*.72*k)*(1.-s),1.);}`,
+  });
   private bloom: UnrealBloomPass;
   private light = new THREE.PointLight(0xfff3e2, 4.4, 0, 0);
   private hemi = new THREE.HemisphereLight(0x3a4f78, 0x6f9fe6, 0.8);
@@ -145,6 +154,8 @@ export class Cosmos {
     high.fragmentShader = high.fragmentShader.replace('65504.0', '64.0');
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.film.enabled = false;
+    this.composer.addPass(this.film);
     this.scene.environment = environment(this.renderer);
     this.scene.environmentIntensity = 1;
     this.scene.add(this.light, this.hemi);
@@ -804,7 +815,7 @@ export class Cosmos {
         return;
       }
     } else if (g.mode === 'sky') {
-      g.look.fov = clamp(g.look.fov * f, 24, 100);
+      g.look.fov = clamp(g.look.fov * f, Math.min(24, g.widest / 4), g.widest);
       return;
     }
     if (this.hop) {
@@ -864,6 +875,7 @@ export class Cosmos {
       g.follow.vy += dx * 1.2;
       g.follow.vp += dy * 0.9;
     } else if (g.mode === 'sky') {
+      if (g.held) return;
       g.look.va += dx * 60;
       g.look.ve += dy * 40;
     } else {
@@ -955,6 +967,9 @@ export class Cosmos {
         g.follow.pitch = clamp(g.follow.pitch + dy * 0.005, -1.2, 1.5);
         g.follow.vy = -dx * 0.36;
         g.follow.vp = dy * 0.3;
+      } else if (g.mode === 'sky' && g.held) {
+        // the phone decides where it looks; a finger only puts right where north is
+        g.held.trim -= (dx * rad * R2D) / Math.max(0.3, Math.cos(g.look.el * D2R));
       } else if (g.mode === 'sky') {
         g.look.az -= dx * rad * R2D;
         g.look.el = clamp(g.look.el + dy * rad * R2D, -8, 90);
@@ -1271,10 +1286,10 @@ export class Cosmos {
     if (this.sky) {
       const s = g.mode === 'sky',
         k = 1 - Math.exp(-dt * 4),
-        want = s ? (this.constellations ? 0.085 : 0) : far > 0.5 ? (sp.showCon ? 0.034 : 0) : this.constellations ? 0.05 : 0;
+        want = s ? (this.constellations ? (g.filmed ? 0.3 : 0.085) : 0) : far > 0.5 ? (sp.showCon ? 0.034 : 0) : this.constellations ? 0.05 : 0;
       this.sky.lineAlpha += (want * (1 - st.stage) - this.sky.lineAlpha) * (st.stage > 0.01 ? 1 : k);
       const gn = s ? 2.2 : 1.05 + 0.45 * far,
-        mk = s ? 1.5 : (0.62 + 0.34 * far) * (1 - 0.35 * smooth(2, 300, this.dly));
+        mk = s ? (g.filmed ? 0.35 : 1.5) : (0.62 + 0.34 * far) * (1 - 0.35 * smooth(2, 300, this.dly));
       this.gain += (gn - this.gain) * k;
       this.sky.gain = this.gain;
       this.sky.alpha = 1 - st.stage;
@@ -1339,7 +1354,23 @@ export class Cosmos {
       frame(px);
     }
   }
+  /** Put the camera's picture behind the sky, or take it away again. */
+  screen(video: HTMLVideoElement | null): void {
+    const t = this.film.uniforms.t;
+    t.value?.dispose();
+    t.value = video && new THREE.VideoTexture(video);
+    this.film.uniforms.k.value = 0;
+    this.film.enabled = this.globe.filmed = !!video;
+  }
   render(): void {
+    const v0 = this.film.uniforms.t.value?.image as HTMLVideoElement | undefined,
+      k = this.film.uniforms.k;
+    if (v0?.videoWidth) {
+      const size = { w: v0.videoWidth, h: v0.videoHeight };
+      this.film.uniforms.part.value.set(...part(size, { w: this.width, h: this.height }, this.camera.fov));
+      // it waits until the flight down to the ground is over
+      k.value += ((this.globe.mode === 'sky' && !this.blend ? 1 : 0) - k.value) * 0.12;
+    }
     const v = this.soft.children.some((o) => o.visible);
     this.softQuad.visible = v;
     if (v) {

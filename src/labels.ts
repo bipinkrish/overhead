@@ -31,7 +31,7 @@ export function labels(now: number): void {
   if (box.hidden === words.on) box.hidden = !words.on;
   if (!words.on) return;
   let n = 0;
-  for (const t of placed(document.body.dataset.hud === 'off')) {
+  for (const t of placed(document.body.dataset.hud === 'off' || !!app.globe.held)) {
     let e = pool[n++];
     if (!e) {
       e = document.createElement('span');
@@ -54,7 +54,8 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
     W = innerWidth,
     H = innerHeight,
     cam = c.camera.position,
-    sky = g.mode === 'sky' && !!state.place;
+    sky = g.mode === 'sky' && !!state.place,
+    see = !!g.held; // through the ground too
   const o = g.camera.position;
   let U = new THREE.Vector3();
   if (sky) {
@@ -96,9 +97,9 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
     if (s) out.push({ text: q.text, x: s.x, y: s.y, cls: 'shell', rank: 60, dy: 0 });
   }
   for (const l of c.labels()) {
-    if (sky && l.pos.clone().sub(cam).normalize().dot(U) < 0.02) continue;
+    if (sky && !see && l.pos.clone().sub(cam).normalize().dot(U) < 0.02) continue;
     const s = c.project(l.pos);
-    if (!s || c.hides(l.pos, l.id)) continue;
+    if (!s || (!see && c.hides(l.pos, l.id))) continue;
     const r = l.cls === 'craft' ? 0 : Math.min(400, c.px2(l.id));
     if (r > H * 0.16) continue;
     out.push({ text: l.text, x: s.x, y: s.y, cls: l.cls, rank: l.rank, dy: r + 13 + (l.dy ?? 0) });
@@ -107,9 +108,9 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
     const p = new THREE.Vector3();
     for (const l of c.sky.labels) {
       p.copy(l.dir).applyEuler(c.sky.group.rotation);
-      if (sky && p.dot(U) < 0.06) continue;
+      if (sky && !see && p.dot(U) < 0.06) continue;
       p.multiplyScalar(c.away).add(cam);
-      if (c.hides(p, '')) continue;
+      if (!see && c.hides(p, '')) continue;
       const s = c.project(p);
       if (s) out.push({ text: l.name, x: s.x, y: s.y, cls: 'con', rank: 10 - l.rank, dy: 0 });
     }

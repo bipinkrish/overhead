@@ -13,7 +13,8 @@
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "test:data": "node --experimental-strip-types --no-warnings --test tests/live/*.test.ts",
     "data": "node scripts/refresh.mjs",
-    "cards": "node --experimental-strip-types --no-warnings scripts/cards.mjs"
+    "cards": "node --experimental-strip-types --no-warnings scripts/cards.mjs",
+    "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anek-latin": "^5.2.0",

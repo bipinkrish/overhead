@@ -2,6 +2,7 @@
 import { app } from './app.ts';
 import { $, esc, icon, num, span } from './dom.ts';
 import { SSTARS } from './hole.ts';
+import { install, installable } from './install.ts';
 import { hold, release } from './overlays.ts';
 
 const a = (url: string, text: string) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
@@ -45,6 +46,10 @@ const credits = (): [string, string][] => [
   [
     a('https://visibleearth.nasa.gov/collection/1484/blue-marble', 'NASA Blue Marble'),
     ' and ' + a('https://earthobservatory.nasa.gov/features/NightLights', 'Black Marble') + ': Earth by day and night',
+  ],
+  [
+    a('https://www.ncei.noaa.gov/products/world-magnetic-model', 'World Magnetic Model 2025'),
+    ', NOAA NCEI and the British Geological Survey: true north from a phone’s compass',
   ],
   [a('https://www.naturalearthdata.com', 'Natural Earth'), ': borders, India point of view, and cities'],
   [
@@ -124,6 +129,7 @@ export function openAbout(): void {
   d.innerHTML = `<button class="x" type="button" aria-label="Close">${icon('x')}</button>
   <h1 class="name" id="about-h">About Overhead</h1>
   <p class="sub">Overhead is open source. The code is on ${a('https://github.com/bipinkrish/overhead', 'GitHub')}.</p>
+  ${installable() ? `<button class="btn" id="a-install" type="button">${icon('install')}Install as an app</button>` : ''}
   <h2>How fresh is this?</h2>
   <p>${app.fetchedAt ? `These orbits were collected ${span(Date.now() - app.fetchedAt)} ago${app.problem === 'offline' ? '. You’re offline, so this is the saved copy' : ''}.` : 'No orbits are loaded.'}
     Each satellite’s own page says when its orbit was last measured. The older an orbit is, the further off the position.
@@ -145,6 +151,11 @@ export function openAbout(): void {
     day${app.globe.today ? `, ${new Date(app.globe.today + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''},
     clouds included. Each strip was taken around midday there. Near a pole in winter there is no daylight to take a picture
     in, so the usual one shows.</p>
+  <h2>How does POV work?</h2>
+  <p>It takes your location, the way your phone is turned, and its compass, and draws the sky that lies in that direction over
+    the picture from its camera. All of it happens on your phone: nothing is sent or kept, unless you save a picture. Compasses
+    are often 5 or 10° off, more near metal, so drag sideways to line the sky up with something you know, such as the Moon.
+    Point it below the horizon to see through the Earth.</p>
   <h2>Are the stars and asteroids real?</h2>
   <p>Every star is. Seen from the Solar System they come from the Yale Bright Star Catalogue: everything the naked eye can
     see, with its true direction, brightness and colour. Zoom out and about 113,000 stars take over, each at its measured
@@ -210,6 +221,12 @@ export function openAbout(): void {
   hold();
   d.showModal();
   (d.querySelector('.x') as HTMLElement).onclick = () => d.close();
+  const add = d.querySelector<HTMLElement>('#a-install');
+  if (add)
+    add.onclick = () => {
+      d.close();
+      install();
+    };
   d.onclick = (e) => {
     if (e.target === d) d.close();
   };

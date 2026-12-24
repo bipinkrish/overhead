@@ -276,6 +276,115 @@ body[data-hud='off']:not([data-near], :has(:is(#nav, #tools) :focus-visible)) :i
   transform: translateX(calc(100% + var(--pad) + 8px));
 }
 
+/* held up as a window: the sky, what is in the middle of it, and three buttons where the others were */
+#n-pov {
+  grid-column: span 2;
+  gap: 7px;
+  width: auto !important;
+  margin: 5px 9px 0;
+  height: 32px !important;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--line2);
+}
+#tools:has(#n-install[hidden]) #n-pov {
+  grid-column: 1 / -1;
+}
+#n-pov:hover {
+  border-color: var(--ink3);
+}
+body[data-pov] :is(#panel, #time, #scale, #scrim, #tip, #nav, #tools) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+#pov nav {
+  position: fixed;
+  z-index: 5;
+  top: calc(22px + env(safe-area-inset-top));
+  right: max(var(--pad), env(safe-area-inset-right));
+  display: flex;
+  gap: 4px;
+}
+#pov nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  filter: drop-shadow(0 0 3px #04070f) drop-shadow(0 0 1px #04070f);
+}
+#pov nav svg.i {
+  width: 22px;
+  height: 22px;
+}
+#pov .ring {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border: 1.5px solid rgba(232, 238, 250, 0.55);
+  border-radius: 50%;
+  pointer-events: none;
+}
+#pov > div {
+  position: fixed;
+  z-index: 5;
+  inset: auto 0 0;
+  padding: 70px 20px calc(22px + env(safe-area-inset-bottom));
+  text-align: center;
+  background: linear-gradient(rgba(4, 7, 15, 0), rgba(4, 7, 15, 0.55) 60%, var(--shade));
+  pointer-events: none;
+}
+#p-what {
+  min-height: 56px;
+  text-align: center;
+  cursor: default;
+}
+#p-what[data-go] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+#p-what b {
+  display: block;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+#p-what small {
+  font-size: 15px;
+  color: var(--ink2);
+}
+#p-what[data-go] b::after {
+  content: ' ›';
+  color: var(--ink3);
+}
+#p-way {
+  min-height: 20px;
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink2);
+}
+body[data-pov] #labels span {
+  color: var(--ink);
+  text-shadow:
+    0 0 6px #04070f,
+    0 0 2px #04070f;
+}
+video.film {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
 /* the map inside someone else's page */
 body[data-embed] :is(#nav, #tools) {
   display: none;
@@ -1144,7 +1253,7 @@ dd.none {
 #scale {
   position: fixed;
   right: 26px;
-  top: 50%;
+  top: max(50%, 388px); /* below the buttons on a low window */
   transform: translateY(-50%);
   width: 92px;
   height: 352px;
@@ -1409,7 +1518,7 @@ dialog kbd {
 #share {
   position: fixed;
   z-index: 7;
-  top: 164px;
+  top: 204px;
   right: calc(var(--pad) + 14px);
 }
 /* no box and no edge: a soft shade that melts into the scene, as the panel's does */
@@ -1447,6 +1556,33 @@ body:has(#opts, #share) #scale {
 }
 #share button:hover {
   background: var(--line);
+}
+#a-install {
+  margin-top: 14px;
+}
+#share:focus {
+  outline: none;
+}
+#share h2 {
+  margin: 8px 12px 4px;
+  font-size: 16px;
+  font-weight: 500;
+}
+#share ol {
+  margin: 0;
+  padding: 0 12px 10px 32px;
+}
+#share li {
+  padding: 7px 0 7px 4px;
+}
+#share li::marker {
+  color: var(--ink3);
+}
+#share li b {
+  font-weight: 500;
+}
+#share li svg.i {
+  vertical-align: -4px;
 }
 #share svg.i {
   flex: none;
@@ -1558,6 +1694,11 @@ body:has(#opts, #share) #scale {
   }
   #brand {
     height: 44px;
+  }
+  #pov nav {
+    top: calc(8px + env(safe-area-inset-top));
+    right: max(6px, env(safe-area-inset-right));
+    gap: 0;
   }
   #nav {
     gap: 0;

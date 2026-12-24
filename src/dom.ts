@@ -63,6 +63,10 @@ const P: Record<string, string> = {
   pause: '<path d="M6 4v10M12 4v10" stroke-width="2"/>',
   slower: '<path d="M4 9h10"/>',
   faster: '<path d="M4 9h10M9 4v10"/>',
+  film: '<path d="M2 5h9.2v8H2zM11.2 8.2 16 5.6v6.8l-4.8-2.6"/>',
+  filmoff: '<path d="M2 5h9.2v8H2zM11.2 8.2 16 5.6v6.8l-4.8-2.6M3 15.6 14.6 2.4"/>',
+  install: '<path d="M9 2.4v8.2M5.8 7.6 9 10.8l3.2-3.2M3 11.4v3.8h12v-3.8"/>',
+  pov: '<path d="M2.4 6V3h3M12.6 3h3v3M15.6 12v3h-3M5.4 15h-3v-3"/><circle cx="9" cy="9" r="2.5"/>',
   station: '<path d="M5.2 9h7.6M9 5.6v6.8M7.6 7.6h2.8v2.8H7.6zM2.2 5h3v8h-3zM12.8 5h3v8h-3z"/>',
   pin: '<path d="M9 16s5-4.6 5-8.5a5 5 0 0 0-10 0C4 11.4 9 16 9 16z"/><circle cx="9" cy="7.5" r="1.7"/>',
   galaxy:

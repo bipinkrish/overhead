@@ -353,31 +353,46 @@ function frameCode(): string {
   const what = (state.scope !== 'place' && $('view').querySelector('h1')?.textContent?.trim()) || 'The Earth';
   return `<iframe src="${esc(`${SITE}embed/#${linkWords()}`)}" title="${esc(`${what}, on a live 3D map of space`)}" width="100%" height="450" style="border:0;border-radius:12px" loading="lazy"></iframe>`;
 }
+/** A small box under the buttons, one at a time. The button that opened it closes it again, and then there is none to fill in. */
+export function menu(opener: string, name: string, html: string): HTMLElement | null {
+  const was = $('share')?.dataset.of;
+  closeShare();
+  if (was === opener) return null;
+  const s = document.createElement('section');
+  s.id = 'share';
+  s.dataset.of = opener;
+  s.tabIndex = -1;
+  s.setAttribute('role', 'dialog');
+  s.setAttribute('aria-label', name);
+  s.innerHTML = html;
+  document.body.append(s);
+  $(opener).setAttribute('aria-expanded', 'true');
+  (s.querySelector('button') ?? s).focus({ preventScroll: true });
+  return s;
+}
 addEventListener('pointerdown', (e) => {
-  if (!(e.target as Element).closest('#share, #t-share')) closeShare();
+  const s = $('share');
+  if (s && !(e.target as Element).closest(`#share, #${s.dataset.of}`)) closeShare();
 });
 export function closeShare(): void {
   const s = $('share');
   if (!s) return;
-  const had = s.contains(document.activeElement);
+  const had = s.contains(document.activeElement),
+    from = $(s.dataset.of!);
   s.remove();
-  $('t-share').setAttribute('aria-expanded', 'false');
-  if (had) $('t-share').focus({ preventScroll: true });
+  from.setAttribute('aria-expanded', 'false');
+  if (had) from.focus({ preventScroll: true });
 }
 export function share(): void {
-  if ($('share')) return closeShare();
-  const s = document.createElement('section'),
-    way = (id: string, ic: string, name: string, about: string) =>
-      `<button type="button" data-way="${id}">${icon(ic)}<span>${name}<small>${about}</small></span></button>`;
-  s.id = 'share';
-  s.setAttribute('role', 'dialog');
-  s.setAttribute('aria-label', 'Share this view');
-  s.innerHTML =
+  const way = (id: string, ic: string, name: string, about: string) =>
+    `<button type="button" data-way="${id}">${icon(ic)}<span>${name}<small>${about}</small></span></button>`;
+  const s = menu(
+    't-share',
+    'Share this view',
     way('link', 'link', 'Share a link', 'It opens this exact view') +
-    way('code', 'code', 'Copy embed code', 'It puts this view on your own website');
-  document.body.append(s);
-  $('t-share').setAttribute('aria-expanded', 'true');
-  (s.firstElementChild as HTMLElement).focus({ preventScroll: true });
+      way('code', 'code', 'Copy embed code', 'It puts this view on your own website'),
+  );
+  if (!s) return;
   s.onclick = (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;

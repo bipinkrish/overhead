@@ -1,0 +1,39 @@
+{
+  "id": "./",
+  "name": "Overhead: live 3D map of space",
+  "short_name": "Overhead",
+  "description": "Explore from the edge of the universe to the satellites overhead in a live 3D map of space, with planets, moons, stars and galaxies all at true scale.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#04070f",
+  "theme_color": "#04070f",
+  "categories": ["education", "entertainment", "navigation"],
+  "icons": [
+    { "src": "icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    {
+      "src": "icons/wide.jpg",
+      "sizes": "1280x800",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "The Earth and every satellite around it, live"
+    },
+    {
+      "src": "icons/phone.jpg",
+      "sizes": "780x1560",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "The satellites and planets above you"
+    }
+  ],
+  "shortcuts": [
+    { "name": "What’s above me", "url": "above-me/", "icons": [{ "src": "icon.png", "sizes": "192x192" }] },
+    { "name": "Space Station", "url": "iss/", "icons": [{ "src": "icon.png", "sizes": "192x192" }] },
+    { "name": "Planets tonight", "url": "planets-tonight/", "icons": [{ "src": "icon.png", "sizes": "192x192" }] }
+  ]
+}

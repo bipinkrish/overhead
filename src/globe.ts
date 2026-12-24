@@ -6,6 +6,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { D2R, E2, R2D, RE, ecef, geodetic, gmst, hermite, sunEcef } from './astro.ts';
+import { facing } from './attitude.ts';
 import type { Ring } from './geo.ts';
 import { CONFIG } from './config.ts';
 import { NASA_MODELS, PURPOSES, type Sat } from './catalog.ts';
@@ -16,6 +17,7 @@ import { Tiles, across, levelFor, toneOf, type Piece } from './tiles.ts';
 import { hexLight } from './tone.ts';
 
 const V = THREE.Vector3;
+const UP = new V(0, 0, 1); // in the frame of attitude.ts
 export const world = (p: ArrayLike<number>, o = new V()) => o.set(p[0] / RE, p[2] / RE, -p[1] / RE);
 export const dirOf = (lat: number, lon: number, o = new V()) =>
   o.set(Math.cos(lat * D2R) * Math.cos(lon * D2R), Math.sin(lat * D2R), -Math.cos(lat * D2R) * Math.sin(lon * D2R));
@@ -130,6 +132,17 @@ export class Globe {
   fade = 0;
   follow = { yaw: 0.5, pitch: 0.3, d: 0.075, vy: 0, vp: 0, dTo: 0.075 };
   look = { az: 180, el: 38, fov: 78, va: 0, ve: 0 };
+  /** Set while a phone is held up as a window: which way it points, as in attitude.ts, and that brought to the screen without the shake. */
+  held: {
+    to: THREE.Quaternion;
+    now: THREE.Quaternion;
+    /** degrees added by hand where the compass is off */ trim: number;
+  } | null = null;
+  /** The widest view of the sky, in degrees from top to bottom. */
+  widest = 100;
+  /** The camera shows the real ground, so the drawn one only dims what is behind it. */
+  filmed = false;
+  private trim = new THREE.Quaternion();
   place: { lat: number; lon: number } | null = null;
   bordersOn = false;
 
@@ -294,11 +307,11 @@ export class Globe {
         transparent: true,
         depthTest: false,
         depthWrite: false,
-        uniforms: { uUp: { value: new V(0, 1, 0) }, uSun: this.uSun, uA: { value: 0 } },
+        uniforms: { uUp: { value: new V(0, 1, 0) }, uSun: this.uSun, uA: { value: 0 }, uSee: { value: 0 }, uFilm: { value: 0 } },
         vertexShader:
           'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=0.;}',
         fragmentShader:
-          'uniform vec3 uUp,uSun;uniform float uA;varying vec3 v;vec3 L(vec3 c){c=pow(max(c,0.),vec3(2.2));return c*(1.05+1.5*exp(-c*14.));}void main(){vec3 d=normalize(v);float e=dot(d,uUp),w=fwidth(e);float g=1.-smoothstep(-w,w,e);float s=dot(uUp,uSun),az=max(dot(normalize(d-uUp*e),normalize(uSun-uUp*s)),0.);float tw=smoothstep(-.32,-.02,s)*(1.-smoothstep(.1,.5,s)*.4);vec3 low=vec3(.022,.034,.058)+vec3(.02,.04,.07)*exp(e*26.);vec3 glow=vec3(.06,.12,.22)*exp(-max(e,0.)*7.)*.75+vec3(.62,.30,.12)*tw*pow(az,3.)*exp(-max(e,0.)*9.)*.6+vec3(.10,.22,.44)*smoothstep(-.1,.4,s)*exp(-max(e,0.)*1.2)*.8;gl_FragColor=vec4(L(mix(glow,low,g)),mix(clamp(max(glow.r,glow.b)*1.9,0.,.90),1.,g)*uA);}',
+          'uniform vec3 uUp,uSun;uniform float uA,uSee,uFilm;varying vec3 v;vec3 L(vec3 c){c=pow(max(c,0.),vec3(2.2));return c*(1.05+1.5*exp(-c*14.));}void main(){vec3 d=normalize(v);float e=dot(d,uUp),w=fwidth(e);float g=1.-smoothstep(-w,w,e);float s=dot(uUp,uSun),az=max(dot(normalize(d-uUp*e),normalize(uSun-uUp*s)),0.);float tw=smoothstep(-.32,-.02,s)*(1.-smoothstep(.1,.5,s)*.4);vec3 low=vec3(.022,.034,.058)+vec3(.02,.04,.07)*exp(e*26.);vec3 glow=vec3(.06,.12,.22)*exp(-max(e,0.)*7.)*.75+vec3(.62,.30,.12)*tw*pow(az,3.)*exp(-max(e,0.)*9.)*.6+vec3(.10,.22,.44)*smoothstep(-.1,.4,s)*exp(-max(e,0.)*1.2)*.8;gl_FragColor=vec4(L(mix(glow,low,g))*(1.-uFilm),mix(clamp(max(glow.r,glow.b)*1.9,0.,.90)*(1.-uFilm),1.-.42*uSee,g)*uA);}',
       }),
     );
     this.ground.renderOrder = 8;
@@ -743,8 +756,12 @@ export class Globe {
       world(ecef(lat, lon, 0.4), pos);
       const u = dirOf(lat, lon),
         e = new V(-Math.sin(lon * D2R), 0, -Math.cos(lon * D2R)),
-        nn = new V().crossVectors(u, e),
-        az = this.look.az * D2R,
+        nn = new V().crossVectors(u, e);
+      if (this.held) {
+        q.setFromRotationMatrix(m.makeBasis(e, nn, u)).multiply(this.held.now);
+        return { pos, quat: q, fov: this.look.fov };
+      }
+      const az = this.look.az * D2R,
         el = this.look.el * D2R;
       const d = new V()
         .addScaledVector(nn, Math.cos(az) * Math.cos(el))
@@ -800,6 +817,13 @@ export class Globe {
     f.vy *= decay;
     f.vp *= decay;
     f.d += (f.dTo - f.d) * kd;
+    if (this.held) {
+      const { to, now: q, trim } = this.held,
+        aim = this.trim.setFromAxisAngle(UP, -trim * D2R).multiply(to);
+      // quick to follow a real turn, slow to follow a shaking hand
+      q.slerp(aim, 1 - Math.exp(-dt * (5 + 5 * Math.min(6, q.angleTo(aim) * R2D))));
+      Object.assign(L, facing(q));
+    }
     L.az = (L.az + L.va * dt + 360) % 360;
     L.el = clamp(L.el + L.ve * dt, -8, 90);
     L.va *= decay;
@@ -852,6 +876,8 @@ export class Globe {
     // looking up: the ground takes over from the globe
     const gu = this.ground.material.uniforms;
     gu.uA.value += ((inSky ? 1 : 0) - gu.uA.value) * (1 - Math.exp(-dt * 7));
+    gu.uSee.value = this.held ? 1 : 0;
+    gu.uFilm.value += ((this.filmed ? 1 : 0) - gu.uFilm.value) * (1 - Math.exp(-dt * 5));
     this.ground.visible = gu.uA.value > 0.01;
     if (this.place) dirOf(this.place.lat, this.place.lon, gu.uUp.value).applyQuaternion(qe);
     const show = !(inSky && steady);

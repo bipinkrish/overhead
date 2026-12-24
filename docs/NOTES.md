@@ -16,6 +16,8 @@ How Overhead works, what was checked, and where it falls short.
 | `src/sightings.ts`, `flybys.ts` | Which passes are worth going out for, and what a calendar says about them and about asteroids |
 | `src/calendar.ts` | Calendar files, and how each kind of phone takes one. `pages/calendars.ts` makes the ones to subscribe to |
 | `src/picture.ts` | Save image |
+| `src/pov.ts`, `attitude.ts`, `magnet.ts` | POV: the phone as a window, which way it points, and where its compass points |
+| `src/install.ts`, `pages/offline.js`, `public/app.webmanifest` | The site as an installed app |
 | `src/embed.ts`, `framed.ts` | The map inside other websites, at `/embed/` |
 | `src/pages.ts` | Keeps such a page's address, title and text while its view is on show |
 | `scripts/refresh.mjs` | Fetches and checks the data that changes |
@@ -59,6 +61,20 @@ Pressing it opens the calendar itself wherever a website can do that:
 Several events at once are always a file, because Google's link holds one. The links to subscribe open Apple Calendar or Outlook themselves.
 
 This follows what the add-to-calendar-button library does. It hasn't been tried on a real phone yet.
+
+## POV
+
+The button asks for motion sensors, location and the camera, in that order, because an iPhone only asks about motion straight after a tap. Whatever is refused is left out: without the camera the sky is drawn on its own, without a location you choose a city, and without motion sensors you drag.
+
+- **North:** Android gives angles counted from magnetic north. An iPhone gives steady angles that start from anywhere, and beside them the compass heading of the phone's top edge. That heading can turn round once the phone leans back towards the sky, so it only counts while the phone is tilted down, and the gyroscope carries it from there. Both are then turned from magnetic to true north with NOAA's model, which matches all 100 of its test values within 0.01°. The model runs out at the end of 2029.
+- **Size:** websites aren't told how wide a camera sees. The sky assumes 64° along the long side of the video, so things near the edge of the screen can be a degree or two off.
+- **Checked** with made-up sensor readings and a drawn camera picture, upright and sideways: the Sun and planets fell within 2 pixels of where they should be above the horizon, and within 5 below it. It hasn't been tried on a real phone yet.
+
+## As an app
+
+Chrome and Edge offer to install the site by themselves, and the button passes that on. Safari can't be asked, so the button says where to press. Firefox on a computer can't do it, so there is no button.
+
+The offline worker (`/sw.js`) is only registered once the app is installed, so visitors never have files kept for them. It keeps what has been opened, about 30 MB to begin with, always asks for the newest page and data first, and clears out old code when a new build arrives.
 
 ## The map on other websites
 

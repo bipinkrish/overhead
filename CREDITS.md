@@ -20,6 +20,7 @@ Overhead is built on work that other people share. The [MIT licence](LICENSE) co
 | Distances of nebulae, record holders, largest structures | Wikipedia's lists, read in December 2026 | Facts |
 | The far web | [DESI Data Release 1](https://data.desi.lbl.gov/doc/releases/dr1/), by way of [Cosmic Web Atlas](https://github.com/pandakingpunc/cosmic-web-atlas) | CC BY 4.0 |
 | Constellation figures | [d3-celestial](https://github.com/ofrohn/d3-celestial), Olaf Frohn | BSD 3-Clause |
+| Where compasses point | [World Magnetic Model 2025](https://www.ncei.noaa.gov/products/world-magnetic-model), NOAA NCEI and the British Geological Survey | Public domain |
 | Borders and cities | [Natural Earth](https://www.naturalearthdata.com), India point of view | Public domain |
 | Landing places | NASA NSSDCA, HiRISE and PDS; [Wikipedia](https://en.wikipedia.org/wiki/List_of_landings_on_extraterrestrial_bodies) for Venus and part of Mars | Facts |
 | Milky Way's arms, its black hole | Reid et al. 2019; GRAVITY Collaboration, Gillessen et al. 2017, Event Horizon Telescope 2022 | Published results |

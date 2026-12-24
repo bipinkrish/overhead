@@ -176,7 +176,12 @@ export function pages(address = process.env.SITE_URL ?? ''): Plugin {
       if (at === EMBED) return framed(html, readFacts());
       return render(html, PAGES.find((p) => p.at === at) ?? null, readFacts(), site, say);
     },
-    writeBundle() {
+    writeBundle(_, bundle) {
+      const mine = Object.keys(bundle).filter((f) => f.startsWith('assets/'));
+      fs.writeFileSync(
+        path.join(out, 'sw.js'),
+        put(fs.readFileSync(new URL('./offline.js', import.meta.url), 'utf8'), /BUILD = \[\]/, `BUILD = ${JSON.stringify(mine)}`),
+      );
       const file = path.join(out, 'index.html'),
         html = fs.readFileSync(file, 'utf8'),
         f = readFacts();

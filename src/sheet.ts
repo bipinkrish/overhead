@@ -18,7 +18,7 @@ export function layoutSheet(): void {
   const p = $('panel'),
     g = app.cosmos;
   if (!g) return;
-  if (document.body.dataset.hud === 'off') {
+  if (document.body.dataset.hud === 'off' || 'pov' in document.body.dataset) {
     g.offTo = { x: 0, y: 0 };
     return;
   }
