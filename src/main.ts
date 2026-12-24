@@ -45,8 +45,9 @@ import { openAbout } from './about.ts';
 import { closeSearch, closeShare, openSearch, share } from './overlays.ts';
 import { initPanel, tapGround, draw } from './panel.ts';
 import { initScale, initTime } from './timebar.ts';
-import { initSheet, layoutSheet, sheetTo, phone } from './sheet.ts';
-import { deal, fold, initFold } from './fold.ts';
+import { initSheet, layoutSheet, phone, sheetTo, showMap } from './sheet.ts';
+import { fold, initFold } from './fold.ts';
+import { onShow } from './goal.ts';
 import { labels } from './labels.ts';
 import { savePicture } from './picture.ts';
 import { pick, pov, stop } from './pov.ts';
@@ -95,7 +96,10 @@ function ways(): void {
   e.innerHTML = icon(ic);
   e.setAttribute('aria-label', t);
   e.title = t;
-  e.onclick = go;
+  e.onclick = () => {
+    go();
+    showMap();
+  };
 }
 /** This view, then places to go. fold.ts says which row each button is in. */
 function tools(): void {
@@ -114,7 +118,8 @@ function tools(): void {
       'Install',
       'Install Overhead as an app',
       ` aria-haspopup="dialog" aria-expanded="false"${installable() ? '' : ' hidden'}`,
-    );
+    ) +
+    bar('n-tonight', 'tonight', 'Planets tonight', 'Planets you can see tonight'); // on a phone, in the place Install leaves
   ways();
   initInstall(() => ($('n-install').hidden = !installable()));
   $('n-pov').onclick = () => {
@@ -127,7 +132,8 @@ function tools(): void {
     install();
   };
   for (const [id, go] of [
-    ['n-me', aboveMe],
+    ['n-me', () => aboveMe()],
+    ['n-tonight', () => aboveMe('planets')],
     ['n-iss', toStation],
   ] as const)
     $(id).onclick = () => {
@@ -150,10 +156,8 @@ function tools(): void {
 /** With the controls away, the buttons wait past the right-hand edge. `ready` once the pointer has left that side, or they would never get out. */
 const EDGE = 130;
 let ready = false,
-  told = false,
-  eyeT = 0;
+  told = false;
 const near = (on: boolean) => {
-  clearTimeout(eyeT);
   // a box opened from one of the buttons keeps them there
   document.body.toggleAttribute('data-near', on || !!($('opts') || $('share')));
 };
@@ -170,15 +174,9 @@ addEventListener('pointermove', (e: PointerEvent) => {
   if (were && !shown()) document.querySelector<HTMLElement>(':is(#nav, #tools) :focus')?.blur();
 });
 document.documentElement.addEventListener('pointerleave', (e) => {
-  if (e.pointerType === 'touch') return; // a finger leaves whenever it is lifted
+  if (e.pointerType === 'touch') return;
   ready = true;
   near(false);
-});
-/** Fingers cannot hover, so a touch anywhere brings them back for a moment. */
-addEventListener('pointerdown', (e: PointerEvent) => {
-  if (document.body.dataset.hud !== 'off' || e.pointerType !== 'touch') return;
-  near(true);
-  eyeT = window.setTimeout(near, 3000, false);
 });
 /** Clear away the controls. The name stays, and so do the labels on the scene, which have a switch of their own in Options. */
 function hud(show: boolean): void {
@@ -193,7 +191,6 @@ function hud(show: boolean): void {
   b.setAttribute('aria-label', `${t} the controls`);
   b.title = `${t} the controls (H)`;
   tip.classList.remove('on');
-  deal();
   layoutSheet();
   if (show) return;
   (document.activeElement as HTMLElement | null)?.blur?.();
@@ -201,7 +198,7 @@ function hud(show: boolean): void {
   told = true;
   toast(
     matchMedia('(hover: none)').matches
-      ? 'Touch the picture to get the controls back.'
+      ? 'Tap the picture to get the controls back.'
       : 'Move to the right-hand side to get the controls back.',
   );
 }
@@ -385,6 +382,8 @@ function hover(x: number, y: number): void {
 }
 function tap(x: number, y: number, touch: boolean): void {
   if (inPov()) return pick(x, y, touch ? 24 : 14);
+  // fingers cannot hover at the edge, so with the controls away a tap only brings them back
+  if (touch && document.body.dataset.hud === 'off') return hud(true);
   tip.classList.remove('on');
   const c = app.cosmos,
     g = app.globe,
@@ -458,6 +457,16 @@ on('view', () => {
   ways();
   paint();
   tip.classList.remove('on');
+});
+/** On a phone the sheet comes up for whatever was just chosen. The same events tell of new data, which must not open it again. */
+let chosen = '';
+on(['scope', 'selection', 'view'], () => {
+  if (inPov()) return; // what was open before comes back afterwards
+  const what = onShow() ?? (state.scope === 'place' && state.view === 'earth' ? { spot: state.place } : null),
+    k = what ? JSON.stringify(what) : '';
+  if (k === chosen) return;
+  chosen = k;
+  if (k && phone()) sheetTo('half');
 });
 initPanel();
 if (EMBED) initFramed();

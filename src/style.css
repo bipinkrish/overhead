@@ -217,6 +217,7 @@ svg.i {
 }
 #nav button,
 #tools button {
+  -webkit-tap-highlight-color: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -278,6 +279,7 @@ body[data-hud='off']:not([data-near], :has(:is(#nav, #tools) :focus-visible)) :i
 
 /* held up as a window: the sky, what is in the middle of it, and three buttons where the others were */
 #n-more,
+#n-tonight,
 #veil {
   display: none !important;
 }
@@ -1883,6 +1885,18 @@ body:has(#opts, #share) #scale {
   body[data-more] #veil {
     visibility: visible;
     transition-delay: 0s;
+  }
+  /* it takes the place Install leaves */
+  #tools:has(#n-install[hidden]) #n-tonight {
+    display: flex !important;
+  }
+  /* they open over a sheet that is all the way up */
+  body[data-more][data-sheet='full'] #panel {
+    opacity: 0.3;
+  }
+  /* already folded away, so it has nowhere to slide */
+  body[data-hud='off'] #tools {
+    transform: none !important;
   }
   #nav #n-pov span {
     display: none;

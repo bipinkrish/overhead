@@ -1,18 +1,26 @@
-/** Phone layout: a sheet with three resting places. The globe recentres in the space that is left. */
+/** Phone layout: a sheet with four resting places, the lowest only its bar. The globe recentres in the space that is left. */
 import { $ } from './dom.ts';
 import { app } from './app.ts';
-export type Snap = 'peek' | 'half' | 'full';
+const SNAPS = ['full', 'half', 'peek', 'shut'] as const;
+export type Snap = (typeof SNAPS)[number];
 let snap: Snap = 'half',
   y = 0,
   H = 0;
 export const phone = () => innerWidth < 761;
 const top = (s: Snap) => {
   const full = innerHeight * 0.92;
-  return s === 'full' ? 0 : s === 'half' ? full - innerHeight * 0.47 : full - 178;
+  if (s === 'full') return 0;
+  if (s === 'half') return full - innerHeight * 0.47;
+  // the bar, clear of the phone's own along the bottom
+  return full - (s === 'peek' ? 178 : $('grab').offsetHeight + parseFloat(getComputedStyle($('panel')).paddingBottom));
 };
 export function sheetTo(s: Snap): void {
   snap = s;
   layoutSheet();
+}
+/** Uncover the map. Only a sheet that is all the way up is in its way. */
+export function showMap(): void {
+  if (phone() && snap === 'full') sheetTo('half');
 }
 export function layoutSheet(): void {
   const p = $('panel'),
@@ -22,7 +30,11 @@ export function layoutSheet(): void {
     g.offTo = { x: 0, y: 0 };
     return;
   }
-  if (!phone()) {
+  const small = phone();
+  document.body.dataset.sheet = small ? snap : '';
+  $('view').inert = small && snap === 'shut';
+  $('grab').setAttribute('aria-expanded', String(snap !== 'shut'));
+  if (!small) {
     p.style.removeProperty('--y');
     $('time').style.opacity = '';
     const w = innerWidth,
@@ -83,7 +95,7 @@ export function initSheet(): void {
     v = (e.clientY - ly) / Math.max(1, e.timeStamp - lt);
     ly = e.clientY;
     lt = e.timeStamp;
-    set(Math.max(0, Math.min(top('peek') + 30, s0 + d)));
+    set(Math.max(0, Math.min(top('shut'), s0 + d)));
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
@@ -91,8 +103,9 @@ export function initSheet(): void {
     p.classList.remove('drag');
     $('time').classList.remove('drag');
     if (!moved) return;
-    const aim = y + v * 170,
-      o = (['full', 'half', 'peek'] as Snap[]).sort((a, c) => Math.abs(top(a) - aim) - Math.abs(top(c) - aim));
+    // it only coasts on when it was let go while moving
+    const aim = y + (e.timeStamp - lt < 80 ? v * 170 : 0),
+      o = [...SNAPS].sort((a, c) => Math.abs(top(a) - aim) - Math.abs(top(c) - aim));
     sheetTo(o[0]);
     const stop = (q: Event) => {
       q.stopPropagation();
@@ -114,6 +127,6 @@ export function initSheet(): void {
   p.addEventListener('pointerup', up);
   p.addEventListener('pointercancel', up);
   b.addEventListener('click', () => {
-    if (phone()) sheetTo(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'half');
+    if (phone()) sheetTo(snap === 'half' ? 'full' : 'half');
   });
 }

@@ -69,6 +69,7 @@ const P: Record<string, string> = {
   pov: '<path d="M2.4 6V3h3M12.6 3h3v3M15.6 12v3h-3M5.4 15h-3v-3"/><circle cx="9" cy="9" r="2.5"/>',
   station: '<path d="M5.2 9h7.6M9 5.6v6.8M7.6 7.6h2.8v2.8H7.6zM2.2 5h3v8h-3zM12.8 5h3v8h-3z"/>',
   pin: '<path d="M9 16s5-4.6 5-8.5a5 5 0 0 0-10 0C4 11.4 9 16 9 16z"/><circle cx="9" cy="7.5" r="1.7"/>',
+  tonight: '<path d="M14.8 11.2A6.6 6.6 0 1 1 7.2 2.9a5.3 5.3 0 0 0 7.6 8.3zM13 2.6v3.8M11.1 4.5h3.8"/>',
   galaxy:
     '<circle cx="9" cy="9" r="1.6" fill="currentColor"/><path d="M9 5.2c3.2-.9 6.3.9 6.6 3.9.2 2-1 3.7-2.6 4.6M9 12.8c-3.2.9-6.3-.9-6.6-3.9-.2-2 1-3.7 2.6-4.6"/>',
   stars:

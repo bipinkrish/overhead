@@ -361,10 +361,10 @@ export function setPlace(p: Place | null, fly = true): void {
   app.globe.place = p;
   arrive(fly && !!p);
 }
-/** What is above you, or the question where you are. */
-export function aboveMe(): void {
+/** What is above you, or which planets you can see tonight. Either asks where you are if that isn't known. */
+export function aboveMe(page: typeof state.tonight = ''): void {
   if (state.selected >= 0) select(-1);
-  state.tonight = '';
+  state.tonight = page;
   setPlace(state.place, !!state.place);
 }
 /** Fly along with the Space Station, as soon as its orbit is here. */
@@ -503,7 +503,10 @@ function members(): void {
     place = state.scope === 'place',
     on = app.globe.showSats;
   current = groups();
-  for (let i = 0; i < e.length; i++) e[i] = on && allPass(app.mask[i]) && !app.dead[i] ? (state.scope === 'earth' ? 1.2 : 1) : 0;
+  // for a country or a place, only what is above it, once that is worked out. Held up as a window, the whole sky counts.
+  const all = state.scope === 'earth' || !app.passes.size || app.globe.clear;
+  for (let i = 0; i < e.length; i++)
+    e[i] = on && allPass(app.mask[i]) && !app.dead[i] && all ? (state.scope === 'earth' ? 1.2 : 1) : 0;
   if (on) {
     for (const r of current.a) e[r.s.i] = place ? 2.35 : 3;
     for (const r of current.b) e[r.s.i] = place ? 3.4 : 2;

@@ -1333,7 +1333,6 @@ export function initPanel(): void {
   });
   on('selection', () => {
     passText = '';
-    if (innerWidth < 761 && (state.selected >= 0 || state.body)) sheetTo('half');
   });
   const v = view();
   v.addEventListener('click', (e) => {
@@ -1406,8 +1405,7 @@ export function initPanel(): void {
         return aboveMe();
       case 'planets':
       case 'trains':
-        state.tonight = d.do;
-        return setPlace(state.place, !!state.place);
+        return aboveMe(d.do);
       case 'train': {
         const t = trainsNow()[0];
         return void (t && select(t.mid.i, true));
