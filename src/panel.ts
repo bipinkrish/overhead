@@ -1331,7 +1331,10 @@ export function initPanel(): void {
     if (b) b.style.width = `${Math.min(96, (app.bytes / 2.6e6) * 100)}%`;
     if ($('loadt')) $('loadt').textContent = loadText();
   });
+  let passOf = state.selected;
   on('selection', () => {
+    if (state.selected === passOf) return; // only news about the same one
+    passOf = state.selected;
     passText = '';
   });
   const v = view();
