@@ -40,7 +40,9 @@ function tags(at: string, title: string, description: string, site: string): str
     meta(
       'property',
       'og:image:alt',
-      own ? title : 'The Earth from space, with the words: Overhead. Zoom from the Earth to the edge of the universe.',
+      own
+        ? title
+        : 'The Earth from space, with the words: Overhead. Explore from the edge of the universe to the satellites overhead.',
     ),
     meta('name', 'twitter:card', 'summary_large_image'),
   ].join('\n    ');

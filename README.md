@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" width="88" alt=""></p>
 <h1 align="center">Overhead</h1>
-<p align="center">Zoom from the Earth to the edge of the universe.</p>
+<p align="center">Explore from the edge of the universe to the satellites overhead.</p>
 
 ![The Earth with every active satellite around it](docs/screenshots/earth.webp)
 

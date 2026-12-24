@@ -122,6 +122,7 @@ export function openAbout(): void {
   const d = $<HTMLDialogElement>('about');
   d.innerHTML = `<button class="x" type="button" aria-label="Close">${icon('x')}</button>
   <h1 class="name" id="about-h">About Overhead</h1>
+  <p class="sub">Overhead is open source. The code is on ${a('https://github.com/bipinkrish/overhead', 'GitHub')}.</p>
   <h2>How fresh is this?</h2>
   <p>${app.fetchedAt ? `These orbits were collected ${span(Date.now() - app.fetchedAt)} ago${app.problem === 'offline' ? '. You’re offline, so this is the saved copy' : ''}.` : 'No orbits are loaded.'}
     Each satellite’s own page says when its orbit was last measured. The older an orbit is, the further off the position.

@@ -43,7 +43,7 @@ const dress = (title) => {
     #card h1 { margin: 26px 0 22px; max-width: 540px; font-size: 68px; font-weight: 600; line-height: 1.06; text-wrap: balance; }
     #card p { margin: 0; max-width: 430px; font-size: 29px; line-height: 1.3; color: #becde6; }`;
   e.id = 'card';
-  e.innerHTML = `<div>${document.querySelector('#brand svg').outerHTML}Overhead</div><h1></h1><p>Zoom from the Earth to the edge of the universe</p>`;
+  e.innerHTML = `<div>${document.querySelector('#brand svg').outerHTML}Overhead</div><h1></h1><p>Explore from the edge of the universe to the satellites overhead</p>`;
   e.querySelector('h1').textContent = title;
   document.head.append(s);
   document.body.append(e);

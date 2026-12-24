@@ -1,7 +1,7 @@
 {
   "name": "overhead",
   "version": "1.0.0",
-  "description": "Zoom from the Earth to the edge of the universe in a live 3D map of space",
+  "description": "Explore from the edge of the universe to the satellites overhead in a live 3D map of space",
   "author": "Bipin",
   "license": "MIT",
   "private": true,

@@ -28,5 +28,5 @@ test('damaged or blocked storage means the usual options, not a broken page', ()
 });
 test('the tagline reads the same everywhere it is used', () => {
   for (const f of ['index.html', 'README.md', 'package.json', 'pages/build.ts', 'scripts/cards.mjs'])
-    assert.match(fs.readFileSync(f, 'utf8'), /Zoom from the Earth to the edge of the universe/, f);
+    assert.match(fs.readFileSync(f, 'utf8'), /Explore from the edge of the universe to the satellites overhead/, f);
 });
