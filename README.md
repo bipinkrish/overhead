@@ -24,7 +24,7 @@ Overhead is a live 3D map of space in the browser. It opens on the Earth, and on
 - **Stars and planets:** 113,000 stars at their measured distances and about 6,500 known planets around them.
 - **Galaxies and beyond:** nebulae, the Milky Way and its black hole, and 46,780 other galaxies.
 - **Passes to see:** when the Space Station, Tiangong or Hubble crosses your night sky, with calendar reminders.
-- **POV:** hold up your phone and see the planets, stars and satellites over its camera picture, or through the ground.
+- **POV:** hold up your phone and see the planets, stars and satellites over its camera picture, or through the ground. Search for something and an arrow leads you to it.
 - **Asteroids passing close:** when each is nearest, how far away and how big, with calendar reminders.
 - **Share:** save a picture of any view, send a link to it, or put it on your own website.
 - **Install:** add it to a phone or computer as an app. It then opens without a connection too.

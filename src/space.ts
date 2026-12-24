@@ -499,6 +499,11 @@ export class Space {
     const b = this.bodies.get(id);
     return b ? o.copy(b.abs) : o.set(0, 0, 0);
   }
+  /** Whether it is known where it is at this moment. */
+  placed(id: string): boolean {
+    const c = this.craft.find((k) => k.id === id);
+    return c ? this.known(c) : id === 'ceres' || id === 'vesta' ? this.small.has(id) : this.bodies.has(id);
+  }
   /** Something so many km from a world's centre, where it is in the scene now. */
   beside(id: string, km: V3n): V3 {
     const b = this.bodies.get(id)!;

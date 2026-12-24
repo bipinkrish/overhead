@@ -138,6 +138,8 @@ export class Globe {
     now: THREE.Quaternion;
     /** degrees added by hand where the compass is off */ trim: number;
   } | null = null;
+  /** The ground is only a tint, so what is below the horizon shows, and you can look down at it. */
+  clear = false;
   /** The widest view of the sky, in degrees from top to bottom. */
   widest = 100;
   /** The camera shows the real ground, so the drawn one only dims what is behind it. */
@@ -754,11 +756,9 @@ export class Globe {
     if (this.mode === 'sky' && this.place) {
       const { lat, lon } = this.place;
       world(ecef(lat, lon, 0.4), pos);
-      const u = dirOf(lat, lon),
-        e = new V(-Math.sin(lon * D2R), 0, -Math.cos(lon * D2R)),
-        nn = new V().crossVectors(u, e);
+      const [e, nn, u] = this.axes();
       if (this.held) {
-        q.setFromRotationMatrix(m.makeBasis(e, nn, u)).multiply(this.held.now);
+        this.level(q).multiply(this.held.now);
         return { pos, quat: q, fov: this.look.fov };
       }
       const az = this.look.az * D2R,
@@ -773,6 +773,21 @@ export class Globe {
       return { pos, quat: q, fov: this.look.fov };
     }
     return null;
+  }
+  /** East, north and up at the place on the ground, in the Earth's own axes. */
+  axes(): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
+    const { lat, lon } = this.place!,
+      u = dirOf(lat, lon),
+      e = new V(-Math.sin(lon * D2R), 0, -Math.cos(lon * D2R));
+    return [e, new V().crossVectors(u, e), u];
+  }
+  /** Turns directions as attitude.ts counts them, from the place on the ground, into the Earth's own. */
+  level(out = new THREE.Quaternion()): THREE.Quaternion {
+    return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...this.axes()));
+  }
+  /** The lowest and highest the sky view can look. */
+  get tilts(): [number, number] {
+    return this.clear ? [-89, 89] : [-8, 90];
   }
   startFollow(): void {
     const r = Math.hypot(...this.satPos) / RE,
@@ -825,7 +840,7 @@ export class Globe {
       Object.assign(L, facing(q));
     }
     L.az = (L.az + L.va * dt + 360) % 360;
-    L.el = clamp(L.el + L.ve * dt, -8, 90);
+    L.el = clamp(L.el + L.ve * dt, ...this.tilts);
     L.va *= decay;
     L.ve *= decay;
     this.uSun.value.copy(sun);
@@ -876,7 +891,7 @@ export class Globe {
     // looking up: the ground takes over from the globe
     const gu = this.ground.material.uniforms;
     gu.uA.value += ((inSky ? 1 : 0) - gu.uA.value) * (1 - Math.exp(-dt * 7));
-    gu.uSee.value = this.held ? 1 : 0;
+    gu.uSee.value = this.clear ? 1 : 0;
     gu.uFilm.value += ((this.filmed ? 1 : 0) - gu.uFilm.value) * (1 - Math.exp(-dt * 5));
     this.ground.visible = gu.uA.value > 0.01;
     if (this.place) dirOf(this.place.lat, this.place.lon, gu.uUp.value).applyQuaternion(qe);

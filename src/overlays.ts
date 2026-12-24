@@ -3,23 +3,10 @@ import { KIND } from './wonders.ts';
 import { HOSTS, findMissions } from './missions.ts';
 import { title } from './paths.ts';
 import { $, esc, glyph, icon, num } from './dom.ts';
-import {
-  linkWords,
-  app,
-  openFigure,
-  openGalaxy,
-  openSight,
-  openStar,
-  toHole,
-  toMilkyWay,
-  select,
-  setCountry,
-  setPlace,
-  toDeep,
-  toast,
-} from './app.ts';
+import { linkWords, app, toast } from './app.ts';
 import { BODIES } from './bodies.ts';
 import { PURPOSES, type Sat } from './catalog.ts';
+import { goalOf, openThing, type Thing } from './goal.ts';
 import { SITE } from './pages.ts';
 import { state } from './state.ts';
 import { lyLong } from './panel.ts';
@@ -34,20 +21,21 @@ export const release = () => {
 };
 
 // ---------- search ----------
-type Hit = { h: string; go: () => void };
+type Hit = { h: string; to: Thing };
 let hits: Hit[] = [],
   cur = 0,
   mode: 'all' | 'country' | 'city' = 'all',
-  after: (() => void) | null = null;
+  pick: ((t: Thing) => void) | null = null;
 const plain = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-export function openSearch(m: typeof mode = 'all', then?: () => void): void {
+/** `then` takes what was picked, which is otherwise opened. */
+export function openSearch(m: typeof mode = 'all', then?: (t: Thing) => void): void {
   if (m === 'all') void app.visits.load().catch(() => {});
   mode = m;
-  after = then ?? null;
+  pick = then ?? null;
   hold();
   const s = $('search'),
     ph =
@@ -107,11 +95,10 @@ export function closeSearch(): void {
   release();
 }
 const run = (i: number) => {
-  const h = hits[i],
-    a = after;
+  const { to } = hits[i],
+    f = pick ?? openThing;
   closeSearch();
-  h.go();
-  a?.();
+  f(to);
 };
 function mark(i: number, scroll = true): void {
   cur = i;
@@ -128,7 +115,9 @@ function find(): void {
   const q = plain($<HTMLInputElement>('q').value.trim());
   hits = [];
   let html = '';
-  const sec = (t: string, list: Hit[]) => {
+  const sec = (t: string, all: Hit[]) => {
+    // whoever asked may want one place, not a page about several
+    const list = pick ? all.filter((h) => goalOf(h.to)) : all;
     if (!list.length) return;
     html += mode === 'all' ? `<h3>${t}</h3>` : '';
     for (const h of list) {
@@ -144,7 +133,7 @@ function find(): void {
       .slice(0, mode === 'country' ? 300 : q ? 4 : 0);
     sec(
       'Countries',
-      c.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em></em>`, go: () => setCountry(k.a3) })),
+      c.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em></em>`, to: { land: k.a3 } })),
     );
   }
   if (mode === 'all' && q) {
@@ -170,7 +159,7 @@ function find(): void {
       .slice(0, 5);
     sec(
       'Solar System',
-      b.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em>${k.t}</em>`, go: () => void toDeep(k.id) })),
+      b.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em>${k.t}</em>`, to: { view: 'deep', body: k.id } })),
     );
   }
   if (mode === 'all' && q.length > 1) {
@@ -195,22 +184,27 @@ function find(): void {
     sec('Missions', [
       ...findMissions(q, plain, 9).map((m) => ({
         h: `<i></i><span>${esc(m.n)}</span><em>${BODIES.find((b) => b.id === m.at)!.name}, ${m.when.slice(0, 4)}</em>`,
-        go: () => void toDeep(m.id),
+        to: { view: 'deep', body: m.id } as const,
       })),
-      ...lists
+      ...(pick ? [] : lists)
         .filter((l) => l[2].some((k) => k.startsWith(q) || (q.length > 3 && k.includes(q))))
-        .map((l) => ({ h: `<i></i><span>${l[1]}</span><em>list</em>`, go: () => void toDeep(l[0]) })),
+        .map((l) => ({ h: `<i></i><span>${l[1]}</span><em>list</em>`, to: { view: 'deep', body: l[0] } as const })),
     ]);
     sec('Asteroids', [
       ...(any
-        ? [{ h: '<i></i><span>Asteroids passing close to the Earth</span><em>list</em>', go: () => void toDeep('passes') }]
+        ? [
+            {
+              h: '<i></i><span>Asteroids passing close to the Earth</span><em>list</em>',
+              to: { view: 'deep', body: 'passes' } as const,
+            },
+          ]
         : []),
       ...v.list
         .filter((p) => plain(p.n).includes(q))
         .slice(0, 5)
         .map((p) => ({
           h: `<i></i><span>${esc(title(p).name)}</span><em>${new Date(v.when(p)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</em>`,
-          go: () => void toDeep(`near:${p.id}`),
+          to: { view: 'deep', body: `near:${p.id}` } as const,
         })),
     ]);
   }
@@ -224,15 +218,18 @@ function find(): void {
     sec('Stars', [
       ...S.find(q, plain, 5).map((k) => ({
         h: `<i></i><span>${esc(k.name)}${k.s && plain(k.name).indexOf(q) < 0 ? ` <em>${esc(k.sub)}</em>` : ''}</span><em>${k.s ? `${k.s.p.length} planet${k.s.p.length > 1 ? 's' : ''}, ` : ''}${num(S.ly(k.i), S.ly(k.i) < 100 ? 1 : 0)} ly</em>`,
-        go: () => void openStar(k.i),
+        to: { view: 'stars', body: `s${k.i}` } as const,
       })),
-      ...f.map(({ x, j }) => ({ h: `<i></i><span>${esc(x.name)}</span><em>constellation</em>`, go: () => void openFigure(j) })),
+      ...f.map(({ x, j }) => ({
+        h: `<i></i><span>${esc(x.name)}</span><em>constellation</em>`,
+        to: { view: 'stars', body: `c${j}` } as const,
+      })),
     ]);
   };
   const galSec = () => {
     if (!(mode === 'all' && q.length > 1)) return;
     const own = [
-      { t: ['milky way', 'galaxy', 'our galaxy'], n: 'Milky Way', e: 'our galaxy', go: () => void toMilkyWay() },
+      { t: ['milky way', 'galaxy', 'our galaxy'], n: 'Milky Way', e: 'our galaxy', body: 'mw' },
       {
         t: [
           'sagittarius a*',
@@ -245,17 +242,17 @@ function find(): void {
         ],
         n: 'Sagittarius A*',
         e: 'black hole',
-        go: () => void toHole(),
+        body: 'hole',
       },
     ].filter((x) => x.t.some((k) => k.startsWith(q) || (q.length > 3 && k.includes(q))));
     sec('Galaxies', [
-      ...own.map((x) => ({ h: `<i></i><span>${x.n}</span><em>${x.e}</em>`, go: x.go })),
+      ...own.map((x) => ({ h: `<i></i><span>${x.n}</span><em>${x.e}</em>`, to: { view: 'galaxies', body: x.body } as const })),
       ...(app.gal.ready
         ? app.gal
             .find(q, plain, 5)
             .map((g) => ({
               h: `<i></i><span>${esc(app.gal.name(g.i))}${app.gal.name(g.i) !== g.n ? ` <em>${esc(g.n)}</em>` : ''}</span><em>${lyLong(app.gal.ly(g.i), 'ly')}</em>`,
-              go: () => void openGalaxy(g.i),
+              to: { view: 'galaxies', body: `g${g.i}` } as const,
             }))
         : []),
     ]);
@@ -267,7 +264,7 @@ function find(): void {
         .find(q, plain, 6)
         .map((s) => ({
           h: `<i></i><span>${esc(s.n)}${s.a ? ` <em>${esc(s.a)}</em>` : ''}</span><em>${esc(KIND[s.k].toLowerCase())}</em>`,
-          go: () => void openSight(app.won.list.indexOf(s)),
+          to: { view: 'galaxies', body: `w${app.won.list.indexOf(s)}` },
         })),
     );
   // Whichever has something actually called that comes first: "andromeda" means the galaxy, "sirius" the star.
@@ -287,16 +284,18 @@ function find(): void {
       'Cities',
       c.map((k) => ({
         h: `<i></i><span>${esc(k[0])}</span><em>${esc([k[1] !== k[0] ? k[1] : '', k[2]].filter(Boolean).join(', '))}</em>`,
-        go: () => {
-          const p = { lat: k[3], lon: k[4], name: k[0] };
-          if (after) {
-            state.place = p;
-            app.globe.place = p;
-          } else setPlace(p);
-        },
+        to: { spot: { lat: k[3], lon: k[4], name: k[0] } },
       })),
     );
   }
+  if (mode === 'all' && pick && !q)
+    sec(
+      'Easy to find',
+      ['moon', 'venus', 'mars', 'jupiter', 'saturn'].map((id) => ({
+        h: `<i></i><span>${BODIES.find((k) => k.id === id)!.name}</span><em></em>`,
+        to: { view: 'deep', body: id },
+      })),
+    );
   if (mode === 'all') {
     const out: [number, Sat][] = [];
     if (q)
@@ -319,7 +318,7 @@ function find(): void {
       q ? `Satellites${out.length > 30 ? `, first 30 of ${num(out.length)}` : ''}` : 'Well known',
       list.map((s) => ({
         h: `${glyph(s.purpose, PURPOSES[s.purpose].color)}<span>${esc(s.name)}</span><em>${s.id}, ${esc(s.cospar)}</em>`,
-        go: () => select(s.i),
+        to: { sat: s.i },
       })),
     );
   }

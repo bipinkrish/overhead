@@ -972,7 +972,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
         g.held.trim -= (dx * rad * R2D) / Math.max(0.3, Math.cos(g.look.el * D2R));
       } else if (g.mode === 'sky') {
         g.look.az -= dx * rad * R2D;
-        g.look.el = clamp(g.look.el + dy * rad * R2D, -8, 90);
+        g.look.el = clamp(g.look.el + dy * rad * R2D, ...g.tilts);
         g.look.va = -dx * rad * R2D * 60;
         g.look.ve = dy * rad * R2D * 60;
       } else {
@@ -1387,6 +1387,10 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (v.z > 1 || v.z < -1) return null;
     return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
   }
+  /** Where something in that direction from the camera is on the screen, however far it is. */
+  toward(d: V3): { x: number; y: number } | null {
+    return this.project(d.clone().setLength(this.away).add(this.camera.position));
+  }
   labels(): Label[] {
     const st = this.stars,
       cam = this.camera.position,
@@ -1507,7 +1511,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (near && this.gcLy > 3e5) {
       const v = new V();
       this.gal.see(GC, v);
-      const q = this.project(v.multiplyScalar(this.away).add(this.camera.position));
+      const q = this.toward(v);
       if (q && Math.hypot(q.x - x, q.y - y) < r * 1.4) return 0;
     }
     const l = this.placeOf(this.pick(x, y, r * 0.7));

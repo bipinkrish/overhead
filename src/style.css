@@ -331,7 +331,94 @@ body[data-pov] :is(#panel, #time, #scale, #scrim, #tip, #nav, #tools) {
   border-radius: 50%;
   pointer-events: none;
 }
-#pov > div {
+#p-arrow {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px #04070f) drop-shadow(0 0 1px #04070f);
+  transition: opacity var(--t);
+  pointer-events: none;
+}
+#p-arrow[data-off] {
+  opacity: 0;
+}
+#p-mark {
+  position: fixed;
+  left: -21px;
+  top: -21px;
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 6px rgba(4, 7, 15, 0.8);
+  pointer-events: none;
+}
+#p-goal {
+  position: fixed;
+  z-index: 5;
+  top: calc(74px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 24px);
+  padding-left: 18px;
+  border-radius: 28px;
+  background: rgba(4, 7, 15, 0.6);
+}
+#p-goal[hidden],
+#p-mark[hidden] {
+  display: none;
+}
+#p-goal p {
+  margin: 0;
+  padding: 8px 0;
+  min-width: 0;
+  line-height: 1.3;
+}
+#p-goal b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 500;
+}
+#p-goal small {
+  display: block;
+  min-width: 170px;
+  font-size: 14px;
+}
+#p-goal button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink2);
+}
+body[data-pov] #toast {
+  top: calc(136px + env(safe-area-inset-top));
+  bottom: auto;
+}
+/* no room for the name beside five buttons */
+@media (max-width: 350px) {
+  body[data-pov] #brand span {
+    display: none;
+  }
+}
+body:has(#opts) #pov .seen {
+  visibility: hidden;
+}
+#pov .seen {
   position: fixed;
   z-index: 5;
   inset: auto 0 0;
@@ -368,6 +455,19 @@ body[data-pov] :is(#panel, #time, #scale, #scrim, #tip, #nav, #tools) {
   margin: 6px 0 0;
   font-size: 14px;
   color: var(--ink2);
+}
+#labels .deep {
+  color: #c9d6ee;
+  font-weight: 300;
+}
+#labels .deep::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border: 1px dashed currentColor;
+  border-radius: 50%;
 }
 body[data-pov] #labels span {
   color: var(--ink);
@@ -1699,6 +1799,9 @@ body:has(#opts, #share) #scale {
     top: calc(8px + env(safe-area-inset-top));
     right: max(6px, env(safe-area-inset-right));
     gap: 0;
+  }
+  #p-goal {
+    top: calc(60px + env(safe-area-inset-top));
   }
   #nav {
     gap: 0;

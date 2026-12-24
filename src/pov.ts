@@ -1,16 +1,20 @@
-/** POV: hold the phone up and look through it. Its sensors turn the sky, its camera shows what is really there, and the thing in the middle is named. */
+/**
+ * POV: hold the phone up and look through it. Its sensors turn the sky, its camera shows what is really there, the thing in the middle is
+ * named, and whatever was chosen is pointed to. Without sensors the sky is turned by hand.
+ */
 import { Quaternion, Vector3 } from 'three';
-import { app, goLive, locate, lookUp, over, select, setPlace, toast, toDeep } from './app.ts';
-import { compass, RE } from './astro.ts';
-import { attitude, facing, fill, North, through } from './attitude.ts';
-import { PURPOSES } from './catalog.ts';
+import { app, goLive, locate, lookUp, over, setPlace, toast } from './app.ts';
+import { compass } from './astro.ts';
+import { attitude, fill, North, through } from './attitude.ts';
 import { $, esc, icon, num } from './dom.ts';
-import { world } from './globe.ts';
+import { goalOf, onShow, openThing, type Goal, type Thing } from './goal.ts';
+import { guide, inMiddle, letGo, point } from './guide.ts';
 import { declination } from './magnet.ts';
 import { openSearch } from './overlays.ts';
 import { savePicture } from './picture.ts';
 import { layoutSheet } from './sheet.ts';
 import { state, type Place } from './state.ts';
+import { closeOptions, options } from './switches.ts';
 
 /** What the sensors last said. iPhones and iPads add the compass as a heading of its own. */
 type Turned = DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
@@ -18,14 +22,19 @@ type Turned = DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCo
 const EVENT = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
 
 /** Everything that is running while it is on, so that all of it can be stopped. */
-let live: {
+interface Running {
   video: HTMLVideoElement | null;
   awake: WakeLockSentinel | null;
   tick: number;
   /** The view has reached the ground, so if it leaves again something else has moved it. */
   down: boolean;
+  /** No sensors, so it is turned by hand. */
+  hand: boolean;
+  /** What was open before, to go back to. */
+  from: Thing | null;
   stop: AbortController;
-} | null = null;
+}
+let live: Running | null = null;
 const north = new North();
 let heard = 0,
   blur = 0; // how far off the compass thinks it may be
@@ -122,56 +131,52 @@ interface Seen {
   about: string;
   go?: () => void;
 }
+function seenAs(t: Goal | null): Seen | null {
+  const d = t?.at();
+  return t && d ? { name: t.name, about: t.about(d), go: () => openThing(t.thing) } : null;
+}
 function middle(): Seen | null {
   const c = app.cosmos,
     g = app.globe,
     cx = innerWidth / 2,
     cy = innerHeight / 2,
-    { az, el } = facing(g.held!.now),
-    away = (s: { x: number; y: number } | null) => (s ? Math.hypot(s.x - cx, s.y - cy) : Infinity),
+    { az, el } = g.look,
     place = state.place!;
-  let best: Seen | null = null,
-    near = 52;
-  for (const l of c.labels()) {
-    const d = away(c.project(l.pos));
-    if (d > near) continue;
-    near = d;
-    best = {
-      name: l.text,
-      about: l.id === 'sun' ? 'Our star' : l.id === 'moon' ? 'Our Moon' : l.cls === 'craft' ? 'Spacecraft' : 'Planet',
-      go: () => void toDeep(l.id),
-    };
-  }
-  if (best) return best;
-  near = 30;
+  const met = inMiddle();
+  if (met) return seenAs(met);
   const p = new Vector3(),
-    turn = c.sky?.group.rotation;
-  for (const s of c.sky?.stars ?? []) {
-    const d = away(c.project(p.copy(s.dir).applyEuler(turn!).multiplyScalar(c.away).add(c.camera.position)));
-    if (d > near) continue;
-    near = d;
-    best = { name: s.name, about: 'Star' };
-  }
-  if (best) return best;
-  const i = g.showSats ? g.pick(cx, cy, 26, state.time) : -1,
-    at = [0, 0, 0];
-  if (i >= 0 && g.at(i, state.time, at)) {
-    const s = app.sats[i];
-    return {
-      name: s.name,
-      about: `${PURPOSES[s.purpose].name}, ${num(world(at, p).distanceTo(g.camera.position) * RE)} km away`,
-      go: () => select(i),
-    };
-  }
+    spin = c.sky?.group.rotation,
+    /** The nearest of them to the middle, if it is within `near` pixels. */
+    nearest = <T>(list: Iterable<T>, at: (t: T) => { x: number; y: number } | null, near: number): T | undefined => {
+      let best: T | undefined;
+      for (const t of list) {
+        const s = at(t),
+          d = s ? Math.hypot(s.x - cx, s.y - cy) : Infinity;
+        if (d > near) continue;
+        near = d;
+        best = t;
+      }
+      return best;
+    },
+    body = nearest(c.labels(), (l) => c.project(l.pos), 52);
+  if (body) return seenAs(goalOf({ view: 'deep', body: body.id }));
+  const star = nearest(c.sky?.stars ?? [], (s) => c.toward(p.copy(s.dir).applyEuler(spin!)), 30);
+  if (star) return { name: star.name, about: 'Star' };
+  const wonder = nearest(app.won.inSky(), (w) => c.toward(w.dir), 30);
+  if (wonder) return seenAs(goalOf({ view: 'galaxies', body: `w${wonder.i}` }));
+  const i = g.showSats ? g.pick(cx, cy, 26, state.time) : -1;
+  if (i >= 0) return seenAs(goalOf({ sat: i }));
   if (el < -4) {
     const o = through(place.lat, place.lon, az, el),
       land = over(o.lat, o.lon);
     return { name: land ?? 'Open sea', about: `Through the Earth, ${num(o.km)} km away` };
   }
-  near = 0.93; // within about 20°
+  if (!c.constellations) return null;
+  let best: Seen | null = null,
+    near = 0.93; // within about 20°
   const ahead = new Vector3(0, 0, -1).applyQuaternion(c.camera.quaternion);
   for (const l of c.sky?.labels ?? []) {
-    const d = p.copy(l.dir).applyEuler(turn!).dot(ahead);
+    const d = p.copy(l.dir).applyEuler(spin!).dot(ahead);
     if (d <= near) continue;
     near = d;
     best = { name: l.name, about: 'Constellation' };
@@ -186,12 +191,12 @@ function say(): void {
   if (!live) return;
   if (app.globe.mode !== 'sky') return live.down ? stop(false) : undefined;
   live.down = true;
-  if (!told && !lost()) {
+  if (!told && !live.hand && !lost()) {
     told = true;
     setTimeout(() => live && toast('If the sky is a little off, drag sideways to line it up.'), 2500);
   }
-  if (!app.globe.held || !state.place) return;
-  const { az, el } = facing(app.globe.held.now),
+  if (!state.place) return;
+  const { az, el } = app.globe.look,
     e = $('p-what'),
     way = compass(az),
     seeking = lost();
@@ -209,17 +214,36 @@ function say(): void {
 }
 
 // ---------- on and off ----------
+/** Point to it, or by hand turn to it. */
+const show = (t: Thing | null) => guide(t, live?.hand);
+/** A click on a planet or a satellite, where the sky is turned by hand. */
+export function pick(x: number, y: number, r: number): void {
+  if (!live?.hand) return;
+  const id = app.cosmos.pick(x, y, r),
+    i = id ? -1 : app.globe.pick(x, y, r, state.time);
+  if (id && id !== 'earth') show({ view: 'deep', body: id });
+  else if (i >= 0) show({ sat: i });
+}
 const key = (id: string, ic: string, t: string) =>
   `<button type="button" id="${id}" aria-label="${t}" title="${t}">${icon(ic)}</button>`;
 function open(): void {
   const s = document.createElement('section');
   s.id = 'pov';
   s.setAttribute('aria-label', 'Point of view');
-  s.innerHTML = `<nav>${key('p-film', 'filmoff', 'Camera')}${key('p-image', 'camera', 'Save image')}${key('p-shut', 'x', 'Close')}</nav>
+  s.innerHTML = `<nav>${key('p-search', 'search', 'Search')}${key('p-opts', 'sliders', 'Options')}${key('p-film', 'filmoff', 'Camera')}${key('p-image', 'camera', 'Save image')}${key('p-shut', 'x', 'Close')}</nav>
+    <div id="p-goal" hidden><p><b></b><small></small></p>${key('p-lose', 'x', 'Stop pointing to it')}</div>
     <i class="ring" aria-hidden="true"></i>
-    <div><button type="button" id="p-what"><b>Finding where you are</b><small>It stays on this device</small></button><p id="p-way"></p></div>`;
+    <i id="p-mark" aria-hidden="true" hidden></i>
+    <svg id="p-arrow" viewBox="-60 -60 120 120" aria-hidden="true" data-off><path d="m-11-36 11-12 11 12"/></svg>
+    <div class="seen"><button type="button" id="p-what"><b>Finding where you are</b><small>It stays on this device</small></button><p id="p-way"></p></div>`;
   document.body.append(s);
   document.body.dataset.pov = '';
+  $('p-search').onclick = () => {
+    closeOptions();
+    openSearch('all', show);
+  };
+  $('p-opts').onclick = () => options('p-opts', true);
+  $('p-lose').onclick = () => guide(null);
   $('p-film').onclick = () => void film(!live?.video);
   $('p-image').onclick = () => void savePicture();
   $('p-shut').onclick = () => stop();
@@ -237,9 +261,11 @@ async function awake(): Promise<void> {
     /* the screen may go dark, no more */
   }
 }
-/** Close it. `back` returns to the globe; without it something else is about to move the view. */
-export function stop(back = true): void {
+/** Close it. `home` returns to what was open before; without it something else is about to move the view. */
+export function stop(home = true): void {
   if (!live) return;
+  guide(null);
+  closeOptions();
   const was = live,
     g = app.globe;
   was.stop.abort();
@@ -248,21 +274,32 @@ export function stop(back = true): void {
   void was.awake?.release();
   live = null;
   g.held = null;
+  g.clear = false;
   g.widest = 100;
   delete document.body.dataset.pov;
   $('pov')?.remove();
   if (g.mode === 'sky') lookUp(false);
-  else if (back) app.cosmos.screen(null);
+  else if (home) app.cosmos.screen(null);
+  if (home && was.from) openThing(was.from);
   layoutSheet();
 }
 export async function pov(): Promise<void> {
   if (live) return stop();
   const may = mayMove(), // before anything else, or an iPhone won't ask
-    run = (live = { video: null, awake: null, tick: 0, down: false, stop: new AbortController() }),
+    run: Running = (live = {
+      video: null,
+      awake: null,
+      tick: 0,
+      down: false,
+      hand: false,
+      from: onShow(),
+      stop: new AbortController(),
+    }),
     { signal } = run.stop;
   heard = blur = 0;
   north.turn = null;
   app.globe.held = { to: new Quaternion(), now: new Quaternion(), trim: 0 };
+  app.globe.clear = true;
   open();
   const allowed = await may;
   if (live !== run) return;
@@ -277,27 +314,42 @@ export async function pov(): Promise<void> {
   if (live !== run) return;
   const at = place ?? state.place;
   if (!at) {
-    stop();
+    stop(false);
     toast('Your location isn’t available here, so choose your city.');
-    return openSearch('city', () => void pov());
+    return openSearch('city', (t) => {
+      if ('spot' in t) state.place = t.spot;
+      void pov();
+    });
   }
   goLive();
   setPlace(at);
-  if (!able) {
-    stop(false);
-    lookUp(true);
-    return toast(
+  void app.won.load().catch(() => {}); // the names of nebulae and clusters
+  lookUp(true);
+  if (able) {
+    fit();
+    void awake();
+    addEventListener('resize', fit, { signal });
+    if (!place) toast(`Your location is off, so this is the sky above ${at.name === 'you' ? 'your last place' : at.name}.`);
+  } else {
+    run.hand = true;
+    app.globe.held = null;
+    $('p-film').hidden = true;
+    $('gl').addEventListener('pointerdown', letGo, { signal });
+    toast(
       allowed && !matchMedia('(pointer: coarse)').matches
         ? 'Drag to look around. On a phone, the sky follows where you point it.'
         : 'Motion sensors are off, so drag to look around.',
     );
   }
-  if (!place) toast(`Your location is off, so this is the sky above ${at.name === 'you' ? 'your last place' : at.name}.`);
-  lookUp(true);
-  fit();
-  void awake();
+  // the country you stand in lies in every direction
+  const { from } = run;
+  show(from && 'land' in from && goalOf(from)?.name === over(at.lat, at.lon) ? null : from);
   run.tick = window.setInterval(say, 150);
-  addEventListener('resize', fit, { signal });
+  requestAnimationFrame(function f() {
+    if (live !== run) return;
+    point(lost());
+    requestAnimationFrame(f);
+  });
   document.addEventListener(
     'visibilitychange',
     () => {

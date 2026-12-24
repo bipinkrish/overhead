@@ -754,6 +754,16 @@ export class Wonders {
       }
     return o;
   }
+  /** What there is to point out in the sky from the Earth, as far as the switches allow, and which way it lies. */
+  inSky(): { i: number; dir: V3 }[] {
+    return this.list.flatMap(({ k, ly, part }, i) =>
+      ly < 2.5e5 &&
+      !part &&
+      ('csx'.includes(k) ? this.showNeb : 'og'.includes(k) ? this.showClusters : k === 'p' && this.showPulsars)
+        ? [{ i, dir: this.pos[i].clone().normalize() }]
+        : [],
+    );
+  }
   /** The nebula under a point, by how large it looks. `m` takes a direction to clip space. */
   pick(nx: number, ny: number, rx: number, ry: number, m: THREE.Matrix4, focal: number, skip: number): number {
     if (!this.ready || !this.cards || this.cards.material.uniforms.uA.value < 0.3 || this.near > 0.5) return -1;

@@ -5,9 +5,9 @@ import { D2R, R2D } from './astro.ts';
 const X = new Vector3(1, 0, 0),
   Y = new Vector3(0, 1, 0),
   Z = new Vector3(0, 0, 1),
-  clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)),
-  /** An angle as the short way round, from -180 to 180. */
-  short = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+  clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+/** An angle as the short way round, from -180 to 180. */
+export const short = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 /**
  * How the picture is held: the screen's right, its top and the way out of it towards you, as the standard for these events defines the angles.
@@ -21,10 +21,55 @@ export function attitude(alpha: number, beta: number, gamma: number, screen: num
     .multiply(q.setFromAxisAngle(Y, gamma * D2R))
     .multiply(q.setFromAxisAngle(Z, -screen * D2R));
 }
-/** Where the back of it points: degrees from north, turning to the east, and degrees above the horizon. */
-export function facing(q: Quaternion): { az: number; el: number } {
-  const d = new Vector3(0, 0, -1).applyQuaternion(q);
-  return { az: (Math.atan2(d.x, d.y) * R2D + 360) % 360, el: Math.asin(clamp(d.z, -1, 1)) * R2D };
+/** Degrees from north, turning to the east, and degrees above the horizon. */
+export const bearing = (d: Vector3): { az: number; el: number } => ({
+  az: (Math.atan2(d.x, d.y) * R2D + 360) % 360,
+  el: Math.asin(clamp(d.z / (d.length() || 1), -1, 1)) * R2D,
+});
+/** Where the back of it points. */
+export const facing = (q: Quaternion) => bearing(new Vector3(0, 0, -1).applyQuaternion(q));
+
+export interface Aim {
+  /** Degrees to turn on the spot, to the right, and to tilt up. */
+  right: number;
+  up: number;
+  /** Which way that is on the screen, in degrees clockwise from its top. */
+  arrow: number;
+}
+/** How to turn from where `q` points until it points along `d`. */
+export function aim(q: Quaternion, d: Vector3): Aim {
+  const back = q.clone().invert(),
+    now = facing(q),
+    to = bearing(d),
+    right = short(to.az - now.az),
+    up = to.el - now.el,
+    near = d.clone().normalize().applyQuaternion(back),
+    off = Math.acos(clamp(-near.z, -1, 1)) * R2D,
+    a = now.az * D2R,
+    e = now.el * D2R,
+    // The shortest way to something far off can lead over your head. Turning on the spot and then tilting is easier to follow.
+    turn = new Vector3(Math.cos(a), -Math.sin(a), 0)
+      .multiplyScalar(right)
+      .addScaledVector(new Vector3(-Math.sin(e) * Math.sin(a), -Math.sin(e) * Math.cos(a), Math.cos(e)), up)
+      .applyQuaternion(back),
+    far = Math.abs(now.el) > 75 ? 0 : clamp((off - 20) / 40, 0, 1),
+    way = near
+      .setZ(0)
+      .normalize()
+      .multiplyScalar(1 - far)
+      .addScaledVector(turn.setZ(0).normalize(), far);
+  return { right, up, arrow: Math.atan2(way.x, way.y) * R2D };
+}
+/** The same in words, such as "120° to the right, 20° up". */
+export function turning({ right, up }: Aim, el: number): string {
+  if (Math.abs(el) > 80) return el > 0 ? 'Straight above you' : 'Straight below you';
+  const r = Math.round(Math.abs(right)),
+    u = Math.round(Math.abs(up)),
+    o = [
+      r >= 150 ? 'Behind you' : r >= 4 ? `${r}° to the ${right > 0 ? 'right' : 'left'}` : '',
+      u >= 4 ? `${u}° ${up > 0 ? 'up' : 'down'}` : '',
+    ].filter(Boolean);
+  return o.join(', ') || 'Almost there';
 }
 
 /**

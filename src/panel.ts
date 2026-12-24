@@ -469,7 +469,8 @@ async function pass(): Promise<void> {
   const out = $('passo');
   if (!state.place) {
     if (!app.geoAllowed) {
-      openSearch('city', () => {
+      openSearch('city', (t) => {
+        if ('spot' in t) state.place = app.globe.place = t.spot;
         emit('selection');
         void pass();
       });

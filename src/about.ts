@@ -155,7 +155,8 @@ export function openAbout(): void {
   <p>It takes your location, the way your phone is turned, and its compass, and draws the sky that lies in that direction over
     the picture from its camera. All of it happens on your phone: nothing is sent or kept, unless you save a picture. Compasses
     are often 5 or 10° off, more near metal, so drag sideways to line the sky up with something you know, such as the Moon.
-    Point it below the horizon to see through the Earth.</p>
+    Point it below the horizon to see through the Earth. Search for something, or have it open when you start, and an arrow
+    shows which way to turn.</p>
   <h2>Are the stars and asteroids real?</h2>
   <p>Every star is. Seen from the Solar System they come from the Yale Bright Star Catalogue: everything the naked eye can
     see, with its true direction, brightness and colour. Zoom out and about 113,000 stars take over, each at its measured

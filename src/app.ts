@@ -686,7 +686,6 @@ export function nextPass(lat: number, lon: number): PassOver | null {
 export const over = (lat: number, lon: number) => countryAt(app.countries, lat, lon)?.name;
 
 // ---------- looking up ----------
-let conWas = false;
 /** Up at the sky from your place, towards `at` if given, else to where there is most to see. */
 export function lookUp(v: boolean, at?: { az: number; el: number }): void {
   const g = app.globe;
@@ -701,16 +700,13 @@ export function lookUp(v: boolean, at?: { az: number; el: number }): void {
     g.place = state.place;
     const best = current.b[0] ?? current.a[0];
     g.look = { az: at?.az ?? best?.az ?? 180, el: at?.el ?? 42, fov: g.width < g.height ? 88 : 74, va: 0, ve: 0 };
-    if (g.mode !== 'sky') conWas = app.cosmos.constellations;
     app.cosmos.setMode('sky', 1700);
-    app.cosmos.constellations = true;
   } else leaveSky(true);
   emit('view');
 }
 function leaveSky(back = false): void {
   if (app.globe.mode === 'sky') {
     app.cosmos.setMode('orbit', 1400);
-    app.cosmos.constellations = conWas;
     if (back) frame(1400);
     emit('view');
   }

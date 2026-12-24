@@ -16,7 +16,9 @@ How Overhead works, what was checked, and where it falls short.
 | `src/sightings.ts`, `flybys.ts` | Which passes are worth going out for, and what a calendar says about them and about asteroids |
 | `src/calendar.ts` | Calendar files, and how each kind of phone takes one. `pages/calendars.ts` makes the ones to subscribe to |
 | `src/picture.ts` | Save image |
-| `src/pov.ts`, `attitude.ts`, `magnet.ts` | POV: the phone as a window, which way it points, and where its compass points |
+| `src/pov.ts`, `guide.ts`, `attitude.ts`, `magnet.ts` | POV: the phone as a window, the arrow to what you chose, which way the phone points, and where its compass points |
+| `src/goal.ts` | Anything that can be searched for or opened: how to open it, and which way it lies from where you stand |
+| `src/switches.ts` | Options, in full on the map and only the sky's switches in POV |
 | `src/install.ts`, `pages/offline.js`, `public/app.webmanifest` | The site as an installed app |
 | `src/embed.ts`, `framed.ts` | The map inside other websites, at `/embed/` |
 | `src/pages.ts` | Keeps such a page's address, title and text while its view is on show |
@@ -64,7 +66,9 @@ This follows what the add-to-calendar-button library does. It hasn't been tried 
 
 ## POV
 
-The button asks for motion sensors, location and the camera, in that order, because an iPhone only asks about motion straight after a tap. Whatever is refused is left out: without the camera the sky is drawn on its own, without a location you choose a city, and without motion sensors you drag.
+The button asks for motion sensors, location and the camera, in that order, because an iPhone only asks about motion straight after a tap. Whatever is refused is left out: without the camera the sky is drawn on its own, without a location you choose a city, and without motion sensors, as on a computer, you drag.
+
+It keeps to the switches in Options. Whatever was open when it starts, or is picked from its search, is pointed to with an arrow until it is on the screen and a circle from then on. Without sensors the view turns there by itself. Lists, such as the asteroid flybys, lie in no one direction, so its search leaves them out.
 
 - **North:** Android gives angles counted from magnetic north. An iPhone gives steady angles that start from anywhere, and beside them the compass heading of the phone's top edge. That heading can turn round once the phone leans back towards the sky, so it only counts while the phone is tilted down, and the gyroscope carries it from there. Both are then turned from magnetic to true north with NOAA's model, which matches all 100 of its test values within 0.01°. The model runs out at the end of 2029.
 - **Size:** websites aren't told how wide a camera sees. The sky assumes 64° along the long side of the video, so things near the edge of the screen can be a degree or two off.

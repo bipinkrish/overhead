@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { $ } from './dom.ts';
 import { app, current } from './app.ts';
-import { D2R, up } from './astro.ts';
+import { D2R } from './astro.ts';
 import { world } from './globe.ts';
 import { state } from './state.ts';
 interface T {
@@ -31,7 +31,7 @@ export function labels(now: number): void {
   if (box.hidden === words.on) box.hidden = !words.on;
   if (!words.on) return;
   let n = 0;
-  for (const t of placed(document.body.dataset.hud === 'off' || !!app.globe.held)) {
+  for (const t of placed(document.body.dataset.hud === 'off' || app.globe.clear)) {
     let e = pool[n++];
     if (!e) {
       e = document.createElement('span');
@@ -55,15 +55,12 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
     H = innerHeight,
     cam = c.camera.position,
     sky = g.mode === 'sky' && !!state.place,
-    see = !!g.held; // through the ground too
+    see = g.clear; // through the ground too
   const o = g.camera.position;
   let U = new THREE.Vector3();
   if (sky) {
-    const u = up(state.place!.lat, state.place!.lon),
-      lo = state.place!.lon * D2R;
-    U.set(u[0], u[2], -u[1]);
-    const E = new THREE.Vector3(-Math.sin(lo), 0, -Math.cos(lo)),
-      N = new THREE.Vector3().crossVectors(U, E);
+    const [E, N, u] = g.axes();
+    U = u;
     for (const [t, a] of [
       ['North', 0],
       ['East', 90],
@@ -115,12 +112,19 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
       if (s) out.push({ text: l.name, x: s.x, y: s.y, cls: 'con', rank: 10 - l.rank, dy: 0 });
     }
   }
+  // Held up as a window, there is room for these. Elsewhere they wait until you are out among the stars.
+  if (sky && see)
+    for (const { i, dir } of app.won.inSky()) {
+      const s = c.toward(dir),
+        { n, r, ly } = app.won.list[i];
+      if (s) out.push({ text: n, x: s.x, y: s.y, cls: 'deep', rank: 4 + 20 * ((r ?? 0) / ly), dy: 0 });
+    }
   out.sort((a, b) => b.rank - a.rank);
   const used: [number, number, number, number][] = [],
     fit: ReturnType<typeof placed> = [];
-  const tb = $('tools').getBoundingClientRect(),
+  const tb = $(see ? 'p-goal' : 'tools')?.getBoundingClientRect(),
     panel = W > 760 && !bare ? $('panel').getBoundingClientRect() : null,
-    lim = bare ? H - 24 : W > 760 ? H - 84 : $('panel').getBoundingClientRect().top - 62;
+    lim = see ? H - 130 : bare ? H - 24 : W > 760 ? H - 84 : $('panel').getBoundingClientRect().top - 62;
   for (const t of out) {
     const w = width(t.text, t.cls === 'big'),
       x = t.x - w / 2,
@@ -128,7 +132,7 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
     if (x < 4 || x + w > W - 4 || y < 58 || y > lim) continue;
     if (panel && x < panel.right + 12 && y > 70) continue;
     if (W > 760 && !bare && x + w > W - 128 && Math.abs(y - H / 2) < 180) continue;
-    if (!bare && x < tb.right && x + w > tb.left && y < tb.bottom && y + 18 > tb.top) continue;
+    if ((see || !bare) && tb && x < tb.right && x + w > tb.left && y < tb.bottom && y + 18 > tb.top) continue;
     if (used.some((u) => x < u[2] && x + w > u[0] && y < u[3] && y + 18 > u[1])) continue;
     used.push([x - 4, y - 2, x + w + 4, y + 20]);
     if (fit.push({ text: t.text, cls: t.cls, x: t.x, y }) > 70) break;

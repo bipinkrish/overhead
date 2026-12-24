@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
-import { attitude, facing, fill, North, part, through } from '../src/attitude.ts';
+import { North, aim, attitude, bearing, facing, fill, part, short, through, turning } from '../src/attitude.ts';
 
 const near = (a: number, b: number, by = 0.01) => assert.ok(Math.abs(((a - b + 540) % 360) - 180) < by, `${a} is not ${b}`),
   points = (alpha: number, beta: number, gamma: number, screen: number, az: number, el: number) => {
@@ -71,4 +71,46 @@ test('a line through the ground comes out in the right place', () => {
   near(east.lon, 100);
   const flat = through(51.5, -0.1, 90, -0.5);
   assert.ok(flat.km < 120 && flat.lon > 0);
+});
+
+/** A phone held upright, facing `az` and tilted up by `el`. */
+const held = (az: number, el: number) => attitude(-az, 90 + el, 0, 0);
+const along = (az: number, el: number) => {
+  const a = (az * Math.PI) / 180,
+    e = (el * Math.PI) / 180;
+  return new Vector3(Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e));
+};
+test('a direction and its bearing agree', () => {
+  for (const [az, el] of [
+    [0, 0],
+    [359, 20],
+    [123, -60],
+  ]) {
+    const b = bearing(along(az, el));
+    assert.ok(Math.abs(short(b.az - az)) < 1e-6 && Math.abs(b.el - el) < 1e-6);
+  }
+});
+test('the way to something is the short way round, across north too', () => {
+  const a = aim(held(350, 10), along(20, 40));
+  assert.ok(Math.abs(a.right - 30) < 1e-6 && Math.abs(a.up - 30) < 1e-6);
+  assert.equal(turning(a, 40), '30° to the right, 30° up');
+  assert.equal(turning(aim(held(20, 0), along(350, -20)), -20), '30° to the left, 20° down');
+});
+test('the arrow points up, right, down and left on the screen', () => {
+  for (const [az, el, arrow] of [
+    [100, 15, 0],
+    [115, 0, 90],
+    [100, -15, 180],
+    [85, 0, -90],
+    [190, 0, 90],
+    [10, 0, -90],
+  ])
+    assert.ok(Math.abs(short(aim(held(100, 0), along(az, el)).arrow - arrow)) < 3, `${az} ${el}`);
+});
+test('the words for behind, overhead, underfoot and nearly there', () => {
+  const words = (az: number, el: number) => turning(aim(held(0, 0), along(az, el)), el);
+  assert.equal(words(180, 0), 'Behind you');
+  assert.equal(words(40, 88), 'Straight above you');
+  assert.equal(words(40, -88), 'Straight below you');
+  assert.equal(words(2, 1), 'Almost there');
 });
