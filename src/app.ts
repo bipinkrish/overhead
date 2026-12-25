@@ -7,10 +7,12 @@ import { loadToday, loadBorders, loadCatalog, loadCities, loadSky, DataError, ty
 import { countryAt, Region, type Country } from './geo.ts';
 import { Cosmos, IN, LEAVE, OUT, RETURN } from './cosmos.ts';
 import type { Stars } from './stars.ts';
+import type { Thing } from './goal.ts';
 import { GAL, HOLE, SPOT } from './galactic.ts';
 import type { Wonders } from './wonders.ts';
 import type { Galaxies } from './galaxies.ts';
 import { SSTARS } from './hole.ts';
+import { unpack, type Viewpoint } from './viewpoint.ts';
 import { MISSIONS, missionOf } from './missions.ts';
 import type { Visits } from './visits.ts';
 import { MOON_KM } from './paths.ts';
@@ -21,7 +23,7 @@ import { days, J2000 } from './ephem.ts';
 import { StarField } from './sky.ts';
 import { EMBED } from './embed.ts';
 import { loadAurora, type Aurora } from './aurora.ts';
-import { ends, setPair } from './compare.ts';
+import { ends, pairWords, setPair } from './compare.ts';
 import { HERE, addressOf, titleOf } from './pages.ts';
 import { stateAt } from './sightings.ts';
 import { decode, encode, reach, roams, starLink, masks, passes as allPass, state, type Place } from './state.ts';
@@ -370,6 +372,7 @@ export function setPlace(p: Place | null, fly = true): void {
 export function aboveMe(page: typeof state.tonight = ''): void {
   if (state.selected >= 0) select(-1);
   state.tonight = page;
+  state.item = '';
   setPlace(state.place, !!state.place);
 }
 /** Fly along with the Space Station, as soon as its orbit is here. */
@@ -970,22 +973,33 @@ starLink.far = (b) => {
         ? 'centreQ' + SSTARS[+b.slice(5)].n
         : 'n' + p(app.gal.list[+b.slice(1)]?.n ?? '');
 };
-async function farBody(t: string): Promise<void> {
+/** The body that a link's words stand for, '' when nothing is called that, or null when the list it is in didn't load. */
+async function farWords(t: string): Promise<string | null> {
   const p = (x: string) => x.normalize('NFD').replace(/[^a-z0-9]/gi, '');
-  if (t === 'milkyway') return toMilkyWay();
-  if (t === 'sights') return toSights();
-  if (t === 'all') return toEverything();
+  if (t === 'milkyway') return 'mw';
+  if (t === 'sights' || t === 'all') return t;
   if (t[0] === 'w') {
-    if (!(await wondersReady())) return;
-    return openSight(app.won.id(t.slice(1)));
+    if (!(await wondersReady())) return null;
+    const i = app.won.id(t.slice(1));
+    return i < 0 ? 'sights' : `w${i}`;
   }
   if (t.startsWith('centre')) {
     const i = SSTARS.findIndex((s) => s.n === t.slice(7));
-    return i >= 0 ? openOrbiter(i) : toHole();
+    return i < 0 ? 'hole' : `hole:${i}`;
   }
-  if (!(await galaxiesReady())) return;
+  if (!(await galaxiesReady())) return null;
   const i = app.gal.list.findIndex((g) => p(g.n) === t.slice(1));
-  return i >= 0 ? openGalaxy(i) : toGalaxies();
+  return i < 0 ? '' : `g${i}`;
+}
+async function farBody(t: string): Promise<void> {
+  const b = await farWords(t);
+  if (b === null) return;
+  if (b === 'mw') return toMilkyWay();
+  if (b === 'sights') return toSights();
+  if (b === 'all') return toEverything();
+  if (b === 'hole') return toHole();
+  if (b.startsWith('hole:')) return openOrbiter(+b.slice(5));
+  return !b ? toGalaxies() : b[0] === 'w' ? openSight(+b.slice(1)) : openGalaxy(+b.slice(1));
 }
 starLink.write = (b) => {
   const o = starOf(b),
@@ -998,18 +1012,17 @@ starLink.write = (b) => {
     (o.j >= 0 ? `Q${o.j}` : '')
   );
 };
-/** Undo starLink. */
-async function starBody(t: string): Promise<void> {
-  if (!(await starsReady())) return;
+/** Undo starLink, as farWords does. */
+async function starWords(t: string): Promise<string | null> {
+  if (!(await starsReady())) return null;
   const st = app.stars,
     p = (x: string) => x.normalize('NFD').replace(/[^a-z0-9]/gi, ''),
     m = t.match(/^(.)(.*?)(?:Q(\d+))?$/);
-  if (!m) return toStars();
-  const v = m[2],
-    j = m[3] ? +m[3] : -1;
+  if (!m) return '';
+  const v = m[2];
   if (m[1] === 'c') {
     const k = st.figures.findIndex((f) => p(f.name) === v);
-    return k >= 0 ? openFigure(k) : toStars();
+    return k < 0 ? '' : `c${k}`;
   }
   const i =
     m[1] === 'p'
@@ -1017,7 +1030,13 @@ async function starBody(t: string): Promise<void> {
       : m[1] === 'h'
         ? st.hip.indexOf(+v)
         : ([...st.names].find(([, e]) => p(e.n[0] ?? '') === v)?.[0] ?? -1);
-  return i > 0 ? openStar(i, j) : toStars();
+  return i > 0 ? `s${i}${m[3] ? `:${m[3]}` : ''}` : '';
+}
+async function starBody(t: string): Promise<void> {
+  const b = await starWords(t);
+  if (b === null) return;
+  const o = starOf(b);
+  return o ? openStar(o.i, o.j) : b ? openFigure(+b.slice(1)) : toStars();
 }
 /** Open a star or a galaxy by the words that a link has for it. */
 export const openWords = (view: 'stars' | 'galaxies', words: string): Promise<void> =>
@@ -1043,7 +1062,7 @@ export async function toPair(): Promise<void> {
   app.stars.figure = -1;
   const two = ends();
   await app.space.load().catch(() => {});
-  show('deep', two ? `pair:${two[0]}:V:${two[1]}` : 'pair');
+  show('deep', `pair:${pairWords()}`);
   emit('selection');
   if (two) app.cosmos.toPair(...two);
 }
@@ -1188,7 +1207,10 @@ export async function setAurora(by: keyof typeof wants, v: boolean): Promise<voi
   }
   emit('view');
 }
-export const auroraOn = () => wants.option;
+// a function of the old kind, because the list of switches names it before this file has run
+export function auroraOn(): boolean {
+  return wants.option;
+}
 /** Turn the satellites off for a clear view of the Earth. One you have chosen is still drawn. */
 export function setSatellites(v: boolean): void {
   app.globe.showSats = v;
@@ -1215,7 +1237,8 @@ function arrived(): void {
   emit('selection');
   saveSoon();
 }
-function saveSoon(): void {
+/** Bring the address up to date with what is on show. */
+export function saveSoon(): void {
   clearTimeout(st);
   st = window.setTimeout(() => {
     if (wanted || EMBED) return;
@@ -1247,6 +1270,22 @@ export const toast = (t: string, more?: { name: string; go: () => void }) => {
 };
 let toastT = 0;
 
+/** Stand where the code of an embedded map says, once what it is about has been reached. */
+export function standAsAsked(words: string): void {
+  const v = words.split('-').reduce<Viewpoint | null>((a, w) => a ?? unpack(w), null);
+  if (!v) return;
+  const c = app.cosmos,
+    // an event first shows itself, which moves the camera too
+    since = performance.now() + (state.item ? 3400 : 700);
+  const wait = setInterval(() => {
+    if (wanted || c.flying || glide || performance.now() < since || (state.follow && c.globe.mode !== 'follow')) return;
+    clearInterval(wait);
+    const id = [...app.space.bodies.keys(), ...app.space.craft.map((k) => k.id)].find(
+      (k) => k.replace(/[^a-z0-9]/gi, '') === v.focus,
+    );
+    c.stand(v, c.sysI ? undefined : id);
+  }, 100);
+}
 // ---------- start ----------
 export async function start(): Promise<void> {
   wanted = location.hash.slice(1) || HERE;
@@ -1359,9 +1398,20 @@ async function craftId(plain: string): Promise<string> {
   for (let i = 0; i < 80 && !sp.ready; i++) await new Promise((r) => setTimeout(r, 100));
   const id = (p: string) => [...sp.bodies.keys(), ...sp.craft.map((k) => k.id)].find((k) => k.replace(/[^a-z0-9]/gi, '') === p);
   if (plain.startsWith('pair')) {
-    const [a, b] = plain.slice(4).split('V').map(id),
-      at = (body?: string) => (body ? ({ view: 'deep', body } as const) : null);
-    setPair([at(a), at(b)]);
+    // stars and galaxies come with a letter for their list, and then the second one stands apart
+    const words = plain.includes('-v')
+        ? plain.slice(4).split('-v')
+        : plain
+            .slice(4)
+            .split('V')
+            .map((w) => 'D' + w),
+      end = async (w = ''): Promise<Thing | null> => {
+        const view = ({ D: 'deep', S: 'stars', G: 'galaxies' } as const)[w[0]],
+          t = w.slice(1),
+          body = view === 'deep' ? id(t) : view === 'stars' ? await starWords(t) : view ? await farWords(t) : '';
+        return view && body ? { view, body } : null;
+      };
+    setPair([await end(words[0]), await end(words[1])]);
     return 'pair';
   }
   const c = id(plain);

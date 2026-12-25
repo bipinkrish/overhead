@@ -143,3 +143,26 @@ test('the week’s asteroids are those still to come within seven days, soonest 
   save([]);
   assert.match(say(), /^<p>No known asteroid passes /);
 });
+test('a link can name one event on a page, and any two things to compare', () => {
+  for (const link of [
+    'me20270802',
+    'mmquadrantids',
+    'ml517a5db126e749',
+    `me20270802-t${(Date.UTC(2027, 7, 2, 9) / 60000).toString(36)}`,
+  ]) {
+    decode(link);
+    assert.equal(encode(null, link.includes('-t')), link);
+  }
+  assert.equal(state.item, '20270802');
+  state.live = true;
+  state.time = Date.now();
+  for (const pair of ['earthVjupiter', 'Sh27989-vGnNGC224', 'Dsun-vSpTRAPPIST1']) {
+    const { body } = decode(`spaceXpair${pair}`);
+    assert.equal(body, `pair${pair}`);
+    state.body = `pair:${pair}`;
+    assert.equal(encode(null, false), `spaceXpair${pair}`);
+  }
+  state.view = 'earth';
+  state.scope = 'earth';
+  state.tonight = state.item = state.body = '';
+});

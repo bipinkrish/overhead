@@ -10,7 +10,7 @@ import { openSearch } from './overlays.ts';
 import { lyLong, swap } from './panel.ts';
 import { U } from './scales.ts';
 import { LY_KM, tempOf } from './stars.ts';
-import { state } from './state.ts';
+import { starLink, state } from './state.ts';
 
 /** Something that can be measured. */
 interface Measured {
@@ -174,6 +174,23 @@ export const ends = (): [string, string] | null => {
   const [a, b] = pair;
   return 'view' in a && 'view' in b && a.view === 'deep' && b.view === 'deep' ? [a.body, b.body] : null;
 };
+/** Both, as links write them. Two from the Solar System need no more than their names. */
+export function pairWords(): string {
+  const two = ends(),
+    plain = (id: string) => id.replace(/[^a-z0-9]/gi, '');
+  if (two) return two.map(plain).join('V');
+  return pair
+    .map((t) =>
+      !('view' in t)
+        ? ''
+        : t.view === 'deep'
+          ? `D${plain(t.body)}`
+          : t.view === 'stars'
+            ? `S${starLink.write(t.body)}`
+            : `G${starLink.far(t.body)}`,
+    )
+    .join('-v');
+}
 /** Choose what stands at one end. */
 export function choose(i: 0 | 1): void {
   openSearch(

@@ -27,6 +27,7 @@ import { SHELLS, Stars, tempOf } from './stars.ts';
 import { Exo, reachOf } from './exo.ts';
 import { G90, GAL, GC, GC_DIR, GN, HOLE, SPOT } from './galactic.ts';
 import { Wonders } from './wonders.ts';
+import type { Viewpoint } from './viewpoint.ts';
 import { Visits } from './visits.ts';
 import { Galaxies } from './galaxies.ts';
 import { AXIS, Hole, RS_LY, SSTARS } from './hole.ts';
@@ -725,7 +726,15 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     const [p, q] = [this.absOf(a), this.absOf(b)],
       d = Math.max(p.distanceTo(q), 3 * Math.max(this.sizeOf(a), this.sizeOf(b))),
       l1 = Math.log(d * (this.width > this.height ? 1.9 : 3.4));
-    this.start(a, this.dirAbove(), l1, clamp(1500 + Math.abs(l1 - this.l) * 330, 1800, 5200), false, undefined, p.add(q).multiplyScalar(0.5).sub(this.rest(a, l1)));
+    this.start(
+      a,
+      this.dirAbove(),
+      l1,
+      clamp(1500 + Math.abs(l1 - this.l) * 330, 1800, 5200),
+      false,
+      undefined,
+      p.add(q).multiplyScalar(0.5).sub(this.rest(a, l1)),
+    );
   }
   /** The side we are on, but from well above the plane the planets move in. */
   dirAbove(): V3 {
@@ -859,8 +868,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
   /** The worlds round the star we hang from. */
   private worlds(): { id: string; at: V3; R: number }[] {
     if (this.sysI >= GAL) return [];
-    if (this.sysI)
-      return [-1, ...this.exo.balls.keys()].map((j) => ({ id: `x${j}`, at: this.exo.abs(j), R: this.exo.size(j) }));
+    if (this.sysI) return [-1, ...this.exo.balls.keys()].map((j) => ({ id: `x${j}`, at: this.exo.abs(j), R: this.exo.size(j) }));
     return [...this.space.bodies.values()].map((b) => ({ id: b.def.id, at: b.abs, R: b.R }));
   }
   /** Where the middle of the view is when nobody has moved it. */
@@ -970,6 +978,61 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     }
   }
 
+  // ---------- the camera, for the code of an embedded map ----------
+  /** Which way is right and up for a camera in this direction. Always counted from the same axis, so that it can be undone. */
+  private sides(D: V3): [V3, V3] {
+    const r = new V().crossVectors(new V(0, 1, 0), D);
+    if (r.lengthSq() < 1e-8) r.set(1, 0, 0);
+    r.normalize();
+    return [r, new V().crossVectors(D, r)];
+  }
+  /** What angles are counted from here, and by how much that is turned. */
+  private compassOf(id: string, l: number): { from: 'ground' | 'sun' | 'space'; by: number } {
+    if (this.amongStars || this.slideAt(l) > 0.5) return { from: 'space', by: 0 };
+    if (!this.sysI && id === 'earth' && l < LE + Math.log(40)) return { from: 'ground', by: 0 };
+    const s = this.absOf(id).negate();
+    return s.lengthSq() > 0 ? { from: 'sun', by: Math.atan2(s.x, s.z) } : { from: 'space', by: 0 };
+  }
+  /** Where the camera stands now, or null while it looks up from the ground. */
+  viewpoint(): Viewpoint | null {
+    const g = this.globe,
+      f = g.follow;
+    if (g.mode === 'sky') return null;
+    if (g.mode === 'follow')
+      return { from: 'craft', yaw: f.yaw, pitch: f.pitch, far: Math.log(f.dTo), pan: [0, 0, 0], focus: '' };
+    const { from, by } = this.compassOf(this.focus, this.lTo),
+      D = from === 'ground' ? this.D.clone().applyQuaternion(g.root.quaternion.clone().invert()) : this.D,
+      [r, u] = this.sides(this.D),
+      p = this.amongStars ? this.panLy.clone().divideScalar(this.dly) : this.pan.clone().divideScalar(this.dist);
+    return {
+      from,
+      yaw: Math.atan2(D.x, D.z) - by,
+      pitch: Math.asin(clamp(D.y, -1, 1)),
+      far: this.lTo,
+      pan: [p.dot(r), p.dot(u), p.dot(this.D)],
+      focus: this.focus,
+    };
+  }
+  /** Go and stand there. `focus` is the world meant by the one in it. */
+  stand(v: Viewpoint, focus = this.focus): void {
+    const g = this.globe;
+    if (v.from === 'craft') {
+      if (g.mode === 'follow') Object.assign(g.follow, { yaw: v.yaw, pitch: v.pitch, dTo: Math.exp(v.far), vy: 0, vp: 0 });
+      return;
+    }
+    if (g.mode !== 'orbit') return;
+    const yaw = v.yaw + (v.from === 'sun' ? this.compassOf(focus, v.far).by : 0),
+      D1 = new V(Math.sin(yaw) * Math.cos(v.pitch), Math.sin(v.pitch), Math.cos(yaw) * Math.cos(v.pitch)),
+      ground = v.from === 'ground',
+      D = ground ? D1.clone().applyQuaternion(g.root.quaternion) : D1,
+      [r, u] = this.sides(D),
+      pan = new V().addScaledVector(r, v.pan[0]).addScaledVector(u, v.pan[1]).addScaledVector(D, v.pan[2]);
+    if (this.amongStars) {
+      this.hopTo(this.sysI, this.focus, D1, v.far);
+      this.panLy.copy(pan).multiplyScalar(this.ly(v.far));
+    } else this.start(focus, D1, v.far, 1200, ground, undefined, pan.multiplyScalar(Math.exp(v.far)));
+  }
+
   // ---------- hands on ----------
   zoom(f: number, x = -1, y = -1): void {
     // Looking at the whole system, zooming in goes to whatever is under the pointer.
@@ -998,9 +1061,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       this.lTo = this.l;
     }
     this.fly = null;
-    const far = this.stars.ready
-        ? this.lOf(this.won.ready ? 2.4e11 : this.gal.ready ? 1.3e9 : 1500)
-        : Math.log(1.2e6),
+    const far = this.stars.ready ? this.lOf(this.won.ready ? 2.4e11 : this.gal.ready ? 1.3e9 : 1500) : Math.log(1.2e6),
       miss = this.pivotLy.distanceTo(this.home());
     if (f > 1 && !this.stars.ready) void this.stars.load().catch(() => {});
     if (f > 1 && this.dly > 2 && !this.gal.ready) void this.gal.load().catch(() => {});
@@ -1016,7 +1077,10 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
             : smooth(5, 6.5, r) * (1 - smooth(9.5, 11, r)) + smooth(15.2, 16.5, r) * (1 - smooth(19, 20.5, r));
     this.lTo = clamp(
       this.lTo + Math.log(f) * (1 + empty),
-      Math.max(Math.log(this.panned && this.pull !== 'home' ? this.clear * 0.1 : this.minDist(this.focus)), miss > 0.01 ? this.lOf(miss * 1.6) : -99),
+      Math.max(
+        Math.log(this.panned && this.pull !== 'home' ? this.clear * 0.1 : this.minDist(this.focus)),
+        miss > 0.01 ? this.lOf(miss * 1.6) : -99,
+      ),
       far,
     );
   }
@@ -1067,7 +1131,12 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (!t) return u;
     const k = (performance.now() - t.t0) / 900;
     if (k >= 1) this.tip = null;
-    return k >= 1 ? u : t.from.clone().lerp(u, ease(Math.max(0, k))).normalize();
+    return k >= 1
+      ? u
+      : t.from
+          .clone()
+          .lerp(u, ease(Math.max(0, k)))
+          .normalize();
   }
   /** Set the view gliding sideways, for the keyboard. */
   push(x: number, y: number): void {
@@ -1214,7 +1283,8 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       if (pinching) this.pull = 'none'; // the fingers have put it where it should be
       pinching = false;
       if (pts.size) sliding = false; // the finger that stays turns the view again
-      if (!pts.size && moved < 7 && e.button !== 2 && e.type === 'pointerup') this.onTap(e.clientX, e.clientY, e.pointerType === 'touch');
+      if (!pts.size && moved < 7 && e.button !== 2 && e.type === 'pointerup')
+        this.onTap(e.clientX, e.clientY, e.pointerType === 'touch');
     };
     c.addEventListener('contextmenu', (e) => e.preventDefault()); // the right button moves the view
     c.addEventListener('pointerup', up);
@@ -1426,9 +1496,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       this.exo.balls.forEach((b, j) => {
         near = Math.min(near, cam.position.distanceTo(this.exo.rel(j)) - b.R);
       });
-    } else if (!alien)
-      for (const b of sp.bodies.values())
-        near = Math.min(near, cam.position.distanceTo(b.pos) - b.R * 1.001);
+    } else if (!alien) for (const b of sp.bodies.values()) near = Math.min(near, cam.position.distanceTo(b.pos) - b.R * 1.001);
     cam.near =
       g.mode === 'sky'
         ? 0.0004 * E
@@ -1516,7 +1584,19 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (this.sky) {
       const s = g.mode === 'sky',
         k = 1 - Math.exp(-dt * 4),
-        want = s ? (this.constellations ? (g.filmed ? 0.3 : 0.085) : 0) : far > 0.5 ? (sp.showCon ? 0.034 : 0) : this.constellations ? 0.05 : 0;
+        want = s
+          ? this.constellations
+            ? g.filmed
+              ? 0.3
+              : 0.085
+            : 0
+          : far > 0.5
+            ? sp.showCon
+              ? 0.034
+              : 0
+            : this.constellations
+              ? 0.05
+              : 0;
       this.sky.lineAlpha += (want * (1 - st.stage) - this.sky.lineAlpha) * (st.stage > 0.01 ? 1 : k);
       const gn = s ? 2.2 : 1.05 + 0.45 * far,
         mk = s ? (g.filmed ? 0.35 : 1.5) : (0.62 + 0.34 * far) * (1 - 0.35 * smooth(2, 300, this.dly));
@@ -1543,7 +1623,8 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     v.y *= q;
     // Between the stars there is nowhere to stop, so coming in always leads back to one.
     if (this.dly > OUT) this.pan.set(0, 0, 0);
-    if (this.panLy.lengthSq()) this.panLy.clampLength(0, Math.max(this.dly * 0.7, this.sysI >= GAL ? this.ly(Math.log(this.sizeOf(this.focus) * 3)) : 0));
+    if (this.panLy.lengthSq())
+      this.panLy.clampLength(0, Math.max(this.dly * 0.7, this.sysI >= GAL ? this.ly(Math.log(this.sizeOf(this.focus) * 3)) : 0));
     if (this.amongStars || !this.panned) return;
     if (this.pull === 'home') this.pan.multiplyScalar(Math.min(1, this.dist / was) * (this.hands ? 1 : Math.exp(-dt * 1.6)));
     else if (this.pull !== 'none' && this.dist < was) this.pan.addScaledVector(this.pull, was - this.dist);

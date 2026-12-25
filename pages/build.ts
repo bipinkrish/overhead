@@ -110,7 +110,7 @@ export function framed(html: string, f: Facts): string {
     <script type="module">
       const play = document.getElementById('play'),
         picture = play.querySelector('img'),
-        view = location.hash.slice(1).replace(/(^|-)t[0-9a-z]+$/, ''),
+        view = location.hash.slice(1).replace(/(^|-)[zq][a-z0-9]+/g, '').replace(/(^|-)t[0-9a-z]+$/, '').replace(/^(m[a-z])[a-z0-9]+$/, '$1'),
         page = [...document.querySelectorAll('#words nav a')].find((a) => a.dataset.view === view && view);
       picture.onerror = () => (picture.onerror = null, picture.src = 'share.jpg');
       picture.src = page ? 'cards/' + page.getAttribute('href').slice(0, -1) + '.jpg' : 'share.jpg';

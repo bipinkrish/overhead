@@ -51,6 +51,8 @@ export const state = {
   place: null as Place | null,
   /** What there is to see from your place, on a view of its own. */
   tonight: '' as '' | Page,
+  /** The one event on that page that someone opened, as links write it. */
+  item: '',
   range: CONFIG.nearbyKm,
   minEl: CONFIG.minElevation,
   tab: 0 as 0 | 1,
@@ -119,7 +121,14 @@ export const starLink = { write: (_body: string) => '', far: (_body: string) => 
 export function encode(norad: number | null, timed = !state.live): string {
   const f = state.filters,
     t: string[] = [];
-  if (state.view === 'deep') t.push('space' + (state.body ? 'X' + state.body.replace(/[^a-z0-9]/gi, '') : ''));
+  // a pair is already written the way a link needs it, and may have a second part
+  if (state.view === 'deep')
+    t.push(
+      'space' +
+        (state.body
+          ? 'X' + (state.body.startsWith('pair') ? state.body.replace(':', '') : state.body.replace(/[^a-z0-9]/gi, ''))
+          : ''),
+    );
   else if (state.view === 'stars') t.push('stars' + (state.body ? 'X' + starLink.write(state.body) : ''));
   else if (state.view === 'galaxies') t.push('galaxies' + (state.body ? 'X' + starLink.far(state.body) : ''));
   else {
@@ -149,7 +158,8 @@ export function encode(norad: number | null, timed = !state.live): string {
     if (f.hideStarlink) t.push('x');
     if (norad) t.push('n' + norad);
     if (norad && state.follow) t.push('f');
-    if (state.scope === 'place' && !norad) t.push('m' + (Object.entries(PAGES).find(([, p]) => p === state.tonight)?.[0] ?? '')); // that it is about you, never where you are
+    if (state.scope === 'place' && !norad)
+      t.push('m' + (Object.entries(PAGES).find(([, p]) => p === state.tonight)?.[0] ?? '') + (state.tonight && state.item)); // that it is about you, never where you are
   }
   // someone's date of birth is theirs to share
   if (timed && !(state.view === 'earth' && state.tonight === 'birthday'))
@@ -188,7 +198,8 @@ export function decode(hash: string): { norad: number | null; body: string; late
         break;
       case 'm':
         state.scope = 'place';
-        state.tonight = PAGES[v as keyof typeof PAGES] ?? '';
+        state.tonight = PAGES[v[0] as keyof typeof PAGES] ?? '';
+        state.item = state.tonight ? v.slice(1).replace(/[^a-z0-9]/g, '') : '';
         break;
       case 'r':
         if (+v >= 0 && +v <= 2000) state.range = +v;
@@ -218,6 +229,9 @@ export function decode(hash: string): { norad: number | null; body: string; late
         if (m) f.year = [Math.max(+m[1], YEAR[0]), Math.min(+m[2], YEAR[1])];
         break;
       }
+      case 'v': // the second of two things to compare
+        if (body.startsWith('pair')) body += `-v${v}`;
+        break;
       case 'x':
         f.hideStarlink = true;
         break;

@@ -177,6 +177,24 @@ export function recall(): void {
   for (const [, l] of SWITCHES)
     for (const [id, , on, set] of l) if (id in was && was[id] !== on() && !(on() && NEEDS[id]?.test(view))) set(was[id]);
 }
+/** How each switch stands before anyone touches it. */
+let first: Record<string, boolean> = {};
+export const noteFirst = (): void => {
+  first = Object.fromEntries(SWITCHES.flatMap(([, l]) => l).map(([id, , on]) => [id, on()]));
+};
+/** Those that stand the other way now, as the embed code writes them: zlabels for labels turned off, zaurora for aurora turned on. */
+export const changed = (): string[] =>
+  SWITCHES.flatMap(([, l]) => l)
+    .filter(([id, , on]) => on() !== first[id])
+    .map(([id]) => `z${id}`);
+/** Set a map on another website the way its code says. */
+export function applyChanged(words: string): void {
+  const all = SWITCHES.flatMap(([, l]) => l);
+  for (const w of words.split('-')) {
+    const s = w[0] === 'z' && all.find(([id]) => id === w.slice(1));
+    if (s) s[3](!first[s[0]]);
+  }
+}
 export function closeOptions(): void {
   const o = $('opts');
   if (!o) return;

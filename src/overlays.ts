@@ -11,7 +11,9 @@ import { goalOf, openThing, type Thing } from './goal.ts';
 import { SITE } from './pages.ts';
 import { forget, recents, remember, type Recent, type Where } from './recent.ts';
 import { starLink, state } from './state.ts';
+import { pack } from './viewpoint.ts';
 import { lyLong } from './panel.ts';
+import { changed } from './switches.ts';
 
 let back: HTMLElement | null = null;
 export const hold = () => {
@@ -415,12 +417,13 @@ async function sendLink(): Promise<void> {
       if ((e as Error).name === 'AbortError') return;
     }
   }
-  await copy(url, 'Link copied. It opens this exact view.');
+  await copy(url, 'Link copied.');
 }
-/** The view as a frame for another website. Like a link, it never says where you are. */
+/** The view as a frame for another website, from the same angle and with the same Options. Links leave those two out. Neither says where you are. */
 function frameCode(): string {
+  const seen = app.cosmos.viewpoint();
   const what = (state.scope !== 'place' && $('view').querySelector('h1')?.textContent?.trim()) || 'The Earth';
-  return `<iframe src="${esc(`${SITE}embed/#${linkWords()}`)}" title="${esc(`${what}, on a live 3D map of space`)}" width="100%" height="450" style="border:0;border-radius:12px" loading="lazy"></iframe>`;
+  return `<iframe src="${esc(`${SITE}embed/#${[linkWords(), ...changed(), seen && pack(seen)].filter(Boolean).join('-')}`)}" title="${esc(`${what}, on a live 3D map of space`)}" width="100%" height="450" style="border:0;border-radius:12px" loading="lazy"></iframe>`;
 }
 /** A small box under the buttons, one at a time. The button that opened it closes it again, and then there is none to fill in. */
 export function menu(opener: string, name: string, html: string): HTMLElement | null {
@@ -456,8 +459,8 @@ export function share(): void {
   const s = menu(
     't-share',
     'Share this view',
-    way('link', 'link', 'Share a link', 'It opens this exact view') +
-      way('code', 'code', 'Copy embed code', 'It puts this view on your own website'),
+    way('link', 'link', 'Share a link', 'It opens what you are looking at') +
+      way('code', 'code', 'Copy embed code', 'This exact view and your Options, for a website'),
   );
   if (!s) return;
   s.onclick = (e) => {

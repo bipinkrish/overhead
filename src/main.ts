@@ -32,6 +32,7 @@ import {
   setPlace,
   setSatellites,
   setWhole,
+  standAsAsked,
   start,
   toDeep,
   toEarth,
@@ -55,7 +56,7 @@ import { labels } from './labels.ts';
 import { savePicture } from './picture.ts';
 import { pick, pov, stop } from './pov.ts';
 import { initInstall, install, installable } from './install.ts';
-import { closeOptions, options, paint, recall } from './switches.ts';
+import { applyChanged, closeOptions, noteFirst, options, paint, recall } from './switches.ts';
 import { EMBED } from './embed.ts';
 import { initFramed } from './framed.ts';
 import { HERE, showWords } from './pages.ts';
@@ -484,7 +485,11 @@ $('brand').onclick = () => {
   setWhole(state.view === 'earth');
 };
 const boot = start();
-if (!EMBED) recall();
+noteFirst();
+if (EMBED) {
+  applyChanged(location.hash.slice(1));
+  standAsAsked(location.hash.slice(1));
+} else recall();
 app.cosmos.onTap = tap;
 app.cosmos.onHand = handsOn;
 app.cosmos.onHover = hover;

@@ -68,6 +68,10 @@ Every city of over a million people also has a calendar to subscribe to, such as
 
 The view hangs from one world, as `focus` in `src/cosmos.ts`. `pan` moves its middle off that world. When another world looks clearly bigger, `hold` hangs the view from that one instead, without the picture moving. Zooming in on a world brings it to the middle.
 
+## Links
+
+What follows `#` in the address says what is open, with its filters and the time if the clock was moved. An eclipse, a shower or a launch that someone opened is part of it, as in `me20270802`. Things to compare may be stars and galaxies too. It stays short, so it leaves out the camera's angle and Options, which only the code for other websites has. Your location and a date of birth are in neither.
+
 ## Calendars
 
 An asteroid that is still to come has a "Remind me" button, and `/passes/asteroids.ics` holds all of NASA/JPL's list to subscribe to: the next 60 days within 7.5 million km, and the great passes years ahead. An event starts when the asteroid is nearest. If the measurements allow it to come much nearer than expected, the event says so.
@@ -100,7 +104,7 @@ The offline worker (`/sw.js`) is only registered once the app is installed, so v
 
 ## The map on other websites
 
-Share, then "Copy embed code", gives a frame for `/embed/` with the view after `#`. It shows a picture until someone taps it, because the map downloads tens of megabytes. Scrolling the article moves the article until the map is clicked. Like a link, the code never includes your location.
+Share, then "Copy embed code", gives a frame for `/embed/` with the view after `#`. It shows a picture until someone taps it, because the map downloads tens of megabytes. Scrolling the article moves the article until the map is clicked. Like a link, the code never includes your location. It does carry what you changed in Options, one word each, which can also be added by hand after `#` with hyphens between them: `zlabels`, `zconstellations`, `zorbits`, `zsatellites`, `zasteroids`, `zpassing`, `zlandings`, `znebulae`, `zclusters` and `zpulsars` turn those off, and `zaurora`, `ztoday` (latest Earth photo), `zhosts` (stars with planets only) and `zzone` (habitable zone) turn those on. The word that starts with `q` is the camera's place, from `src/viewpoint.ts`. Over the Earth it keeps the same ground in view, and at another world the same side lit.
 
 ## The data that changes
 

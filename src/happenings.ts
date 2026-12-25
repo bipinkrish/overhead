@@ -1,6 +1,6 @@
 /** Pages about what there is to see from the ground: showers of meteors, eclipses, aurora, launches, and what that light may have been. */
 import { MoonPhase } from 'astronomy-engine';
-import { aboveMe, app, lookUp, on, over, replay, scopeName, select, setAurora, setTime, toast } from './app.ts';
+import { aboveMe, app, lookUp, on, over, replay, scopeName, select, setAurora, setTime, toast, saveSoon } from './app.ts';
 import { compass, sunElevation } from './astro.ts';
 import { loadStorms, near, needs, towards, type Storm } from './aurora.ts';
 import { addToCalendar, type Entry } from './calendar.ts';
@@ -9,6 +9,7 @@ import { $, esc, icon, num, span } from './dom.ts';
 import { eclipseEntry, eclipses, seenFrom, share, strip, title, track, type Eclipse, type Seen } from './eclipses.ts';
 import { coming, launchEntry, whenOf } from './launches.ts';
 import { about, bestNight, radiant, showerEntry, showers, type Best, type Coming } from './meteors.ts';
+import { EMBED } from './embed.ts';
 import { SITE } from './pages.ts';
 import {
   askPlace,
@@ -62,8 +63,38 @@ const fold = (page: string, id: string, name: string, lines: string[], when: str
 const act = (go: string, ic: string, name: string, main = false) =>
   `<button class="btn${main ? ' main' : ''}" type="button" data-go="${go}" data-f="go${go}">${icon(ic)}${name}</button>`;
 /** The row that is open on the page on show. A page starts with its first one open; NONE means someone closed it. */
-const NONE = '-';
+const NONE = '-',
+  /** Pages whose events are the same for everyone, so that a link can name one. */
+  LINKED = new Set<string>(['meteors', 'eclipses', 'launches']);
 let open = '';
+/** How links write an event: a shower by its name, an eclipse by its day, a launch by the start of its number. */
+const codeOf = (id: string) =>
+  state.tonight === 'eclipses' ? new Date(+id).toISOString().slice(0, 10).replace(/-/g, '') : id.replace(/-/g, '').slice(0, 14);
+/** Open the event that a link was about, or else the first one that fits. */
+function settle(ids: string[], first: () => string): void {
+  if (state.item && !open) {
+    const id = ids.find((x) => codeOf(x) === state.item);
+    if (id) {
+      open = id;
+      // on another website there is no panel to press a button in, so the event shows itself
+      if (EMBED)
+        setTimeout(
+          () =>
+            state.tonight === 'eclipses' ? eclipseNow().of === 'sun' && GO.shadow() : state.tonight === 'launches' && GO.pad(),
+          1500,
+        );
+      setTimeout(() =>
+        $('view')
+          .querySelector(`[data-open="${CSS.escape(id)}"]`)
+          ?.scrollIntoView({ block: 'nearest' }),
+      );
+      return;
+    }
+    state.item = '';
+    toast('That one is over, so here is what comes next.');
+  }
+  if (open !== NONE && !ids.includes(open)) open = first();
+}
 /** What is worked out for a place, until the place or the hour changes. */
 const memo = new Map<string, unknown>();
 function once<T>(what: string, make: () => T): T {
@@ -164,7 +195,10 @@ const moonOver = (b: Best) =>
       : `The Moon is up, but only ${Math.round(b.moon * 100)}% lit.`;
 function meteorPage(): void {
   const all = once('showers', () => showers(Date.now()));
-  if (open !== NONE && !all.some((c) => c.s.id === open)) open = all[0].s.id;
+  settle(
+    all.map((c) => c.s.id),
+    () => all[0].s.id,
+  );
   swap(
     `${tonightHead('Meteor showers')}${state.place ? '' : askPlace(why('to see how many you could count, and when to go out'))}<div class="scroll">${all
       .map((c) => {
@@ -222,8 +256,10 @@ const mine = (e: Eclipse) => once(`ecl${e.peak}`, () => seenFrom(e, state.place!
 const PART = { total: 'Total', annular: 'A ring of Sun', partial: 'Partial' };
 function eclipsePage(): void {
   const all = once('eclipses', () => eclipses(Date.now(), 8));
-  if (open !== NONE && !all.some((e) => String(e.peak) === open))
-    open = String(((state.place && all.find((e) => (mine(e)?.part ?? 0) > 0.1)) || all[0]).peak);
+  settle(
+    all.map((e) => String(e.peak)),
+    () => String(((state.place && all.find((e) => (mine(e)?.part ?? 0) > 0.1)) || all[0]).peak),
+  );
   const now = all.find((e) => String(e.peak) === open);
   app.globe.setShadowLine(now ? track(now) : []);
   swap(
@@ -351,7 +387,11 @@ function launchPage(): void {
   wantLaunches();
   const now = Date.now(),
     rows = launches ? coming(launches.rows, now) : [];
-  if (rows.length && open !== NONE && !rows.some((l) => l.id === open)) open = rows[0].id;
+  if (rows.length)
+    settle(
+      rows.map((l) => l.id),
+      () => rows[0].id,
+    );
   swap(
     `${tonightHead('Rocket launches', false)}<div class="scroll">${
       rows.length
@@ -658,6 +698,8 @@ export function initHappenings(): void {
     }
     if (d.open) {
       open = open === d.open ? NONE : d.open;
+      state.item = open !== NONE && LINKED.has(state.tonight) ? codeOf(open) : '';
+      saveSoon();
       return draw();
     }
     if (d.how) {
