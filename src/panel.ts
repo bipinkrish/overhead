@@ -241,11 +241,11 @@ function main(): void {
 /** A row that opens to say more. `attrs` tells what a click on it means. */
 export const foldRow = (attrs: string, look: string, name: string, side: string, on: boolean, more: () => string) =>
   `<button class="row see fold ${look}" type="button" ${attrs} aria-expanded="${on}"><span class="nm">${name}</span><span class="cd">${side}</span>${icon('down')}</button>${on ? `<div class="unfold">${more()}</div>` : ''}`;
-/** The next pass worth going out for, once your place is known. */
-export const nextOut = () => (state.place && app.phase === 'ready' ? toSee()?.[0] : undefined);
+/** The passes worth going out for, once your place is known. */
+export const outings = () => (state.place && app.phase === 'ready' && toSee()) || [];
 /** Leads from the long list of everything overhead to the few that are worth a look. */
 function nextToSee(): string {
-  const s = nextOut();
+  const s = outings()[0];
   return s
     ? `<button class="link" type="button" data-do="tosee" data-f="tosee">${icon('calendar')}Next to see: ${s.name}, ${hourOf(s.from)}</button>`
     : '';
@@ -343,10 +343,10 @@ function worth(): string {
 // ---------- cloud ----------
 /** The forecast for your place, once someone has asked for it. */
 let sky = { key: '', got: null as Clouds | null, lost: false };
-/** Such as "Broken cloud, 60%", or '' when there is no forecast for that moment. */
-export function cloudAt(ms: number): string {
+/** Percent of the sky under cloud at a moment, or null when there is no forecast for it. */
+export function cover(ms: number): number | null {
   const p = state.place;
-  if (!p || !choices().clouds) return '';
+  if (!p || !choices().clouds) return null;
   const key = [p.lat, p.lon, Math.floor(Date.now() / 36e5)].join();
   if (sky.key !== key) {
     const mine = (sky = { key, got: null, lost: false } as typeof sky);
@@ -355,7 +355,11 @@ export function cloudAt(ms: number): string {
       .catch(() => (mine.lost = true))
       .finally(() => sky === mine && draw());
   }
-  const c = sky.got && coverAt(sky.got, ms);
+  return sky.got && coverAt(sky.got, ms);
+}
+/** Such as "Broken cloud, 60%", or ''. */
+export function cloudAt(ms: number): string {
+  const c = cover(ms);
   return c === null ? '' : `${cloudWords(c)}, ${c}%`;
 }
 /** Nothing is sent before this is pressed, and it says what will be. */
@@ -381,8 +385,11 @@ function passRows(l: Sighting[]): string {
 /** Both open from your place, and ask for it first. */
 export const askPlace = (why: string) =>
   `<p class="note">${why}</p><div class="acts">${app.geoAllowed ? `<button class="btn main" type="button" data-do="geo">${icon('pin')}Use my location</button>` : ''}<button class="btn${app.geoAllowed ? '' : ' main'}" type="button" data-do="city">${icon('search')}Search a city</button></div><p class="quiet" id="geoerr"></p>`;
+/** Which place a page is about, and a way to change it. */
+export const fromPlace = () =>
+  `<p class="sub">From <button class="pick" type="button" data-do="pick" data-f="pick" aria-label="${esc(scopeName())}. Change">${state.place!.name === 'you' ? 'your location' : esc(scopeName())}${icon('down')}</button></p>`;
 export const tonightHead = (h: string, local = true) =>
-  `<button class="back" type="button" data-page="guide" data-f="back">${icon('back')}What to see</button><h1 class="name">${h}</h1>${local && state.place ? `<p class="sub">From <button class="pick" type="button" data-do="pick" data-f="pick" aria-label="${esc(scopeName())}. Change">${state.place.name === 'you' ? 'your location' : esc(scopeName())}${icon('down')}</button></p>` : ''}`;
+  `<button class="back" type="button" data-page="guide" data-f="back">${icon('back')}What to see</button><h1 class="name">${h}</h1>${local && state.place ? fromPlace() : ''}`;
 export const clockOf = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const backToGlobe = () =>
   app.globe.mode === 'sky'

@@ -26,6 +26,8 @@ Overhead is a live 3D map of space in the browser. It is free, with no ads and n
 - **Passes to see:** when the Space Station, Tiangong or Hubble crosses your night sky, with calendar reminders.
 - **POV:** hold up your phone and see the planets, stars and satellites over its camera picture, or through the ground. Search for something and an arrow leads you to it.
 - **What to see:** meteor showers, eclipses with the Moon's shadow crossing the globe, aurora, rocket launches, planets tonight and Starlink trains, worked out for your place.
+- **Tonight in one look:** whether it is worth going out, from the cloud forecast, the Moon and what is up.
+- **Find a dark sky:** how dark it is where you are, and the nearest place that shows the Milky Way.
 - **What did I just see?** Say when and where, and it names the satellites, planets or meteors it may have been.
 - **Birthday sky:** the stars and planets over any place on any night of the past 119 years.
 - **Compare:** any two things side by side at true size, with the distance and travel time between them.
@@ -52,6 +54,7 @@ npm run dev     # http://localhost:5173
 | `npm test` | Tests the code |
 | `npm run test:data` | Checks the downloaded data |
 | `npm run cards` | Makes share pictures for new pages |
+| `python3 scripts/build_dark.py` | Works out the map of the night sky's glow |
 | `npm run icons` | Draws the app icons from the logo |
 
 ## Deployment

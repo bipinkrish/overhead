@@ -13,6 +13,8 @@ import { SITE } from './pages.ts';
 import {
   askPlace,
   clockOf,
+  cover,
+  fromPlace,
   cloudAsk,
   cloudAt,
   doRow,
@@ -23,13 +25,15 @@ import {
   swap,
   tellMore,
   tonightHead,
-  nextOut,
+  outings,
 } from './panel.ts';
 import { savePicture } from './picture.ts';
 import { bright, falling, maybes, type How, type Maybe } from './seen.ts';
 import { phone, sheetTo } from './sheet.ts';
 import { state, type Page } from './state.ts';
-import { BRIGHT, brightness, night, where } from './tonight.ts';
+import { SKIES, REACH, around, darker, skyMap, skyOf, valueAt, type Spot } from './dark.ts';
+import { BRIGHT, brightness, night, tonight, where } from './tonight.ts';
+import { verdict } from './verdict.ts';
 import { TOURS } from './tours.ts';
 
 const DAY = 864e5,
@@ -72,18 +76,78 @@ function once<T>(what: string, make: () => T): T {
 const remind = (name: string, e: Entry, file: string) => tellMore(addToCalendar(name, [e], SITE, `overhead-${file}.ics`));
 
 // ---------- the way in to all of them ----------
+/** Tonight in one look, with the few things most worth going out for. Each leads to its own page. */
+function atAGlance(): string {
+  const p = state.place;
+  if (!p) return askPlace(why('to see if tonight is worth going out for'));
+  const now = Date.now(),
+    // what is left of a night that is almost over is no use to anyone
+    dark = once('dark hours', () => {
+      const n = night(p.lat, p.lon, now);
+      return n && n[1] - now < 36e5 ? night(p.lat, p.lon, n[1] + 6e5) : n;
+    }),
+    v = verdict(dark, cover),
+    hours = ([a, b]: [number, number]) => (a <= now ? `until ${clockOf(b)}` : `from ${clockOf(a)} to ${clockOf(b)}`),
+    line = (to: string, name: string, sub: string, t: number) =>
+      `<button class="row two see" type="button" ${to} data-f="v${name}"><span class="nm">${esc(name)}<small>${esc(sub)}</small></span><span class="cd">${clockOf(t)}</span>${icon('next')}</button>`,
+    head = {
+      good: 'A good night to go out',
+      mixed: 'Some gaps in the cloud tonight',
+      poor: 'Too cloudy tonight',
+      unknown: 'Tonight',
+      none: 'It doesn’t get dark tonight',
+    }[v.is];
+  let rows = '',
+    moon = '';
+  if (dark) {
+    const inside = (t: number) => t >= dark[0] && t <= dark[1],
+      fine = (t: number) => !v.clear || (t >= v.clear[0] && t <= v.clear[1]),
+      out = outings().filter((s) => inside(s.from)),
+      pass = out.find((s) => fine(s.from)) ?? out[0],
+      up = once('tonight', () => tonight(p.lat, p.lon, dark[0])).up,
+      planets = up.filter((s) => s.lit === undefined),
+      // most people go out in the evening
+      planet = planets.find((s) => s.from < dark[0] + 5 * 36e5) ?? planets[0],
+      lit = up.find((s) => s.lit !== undefined),
+      rain = once('showers', () => showers(now))
+        .filter((c) => c.peak - now < 3 * DAY)
+        .map((c) => ({ c, b: bestOf(c) }))
+        .find(({ b }) => b && inside(b.best) && b.rate >= 8);
+    if (rain)
+      rows += line(
+        'data-page="meteors"',
+        rain.c.s.name,
+        `${about(rain.b!.rate)} meteors an hour`.replace(/^a/, 'A'),
+        rain.b!.best,
+      );
+    if (pass) rows += line('data-do="tosee"', pass.name, `${pass.high}° high, from the ${pass.rise}`, pass.from);
+    if (planet)
+      rows += line(
+        'data-do="planets"',
+        planet.name,
+        `Up until ${clockOf(planet.to)}, highest in the ${planet.side}`,
+        planet.from,
+      );
+    if (lit && lit.lit! > 0.6 && lit.to - lit.from > (dark[1] - dark[0]) / 2) moon = ' A bright Moon hides the faint stars.';
+  }
+  return `<div class="verdict"><b>${head}</b><p class="note">${
+    v.is === 'none'
+      ? 'Summer nights are too light here.'
+      : `It is dark ${v.clear && v.clear[0] === dark![0] && v.clear[1] === dark![1] ? `and clear ${hours(dark!)}` : `${hours(dark!)}${v.clear ? `, and clear ${hours(v.clear)}` : ''}`}.${moon}`
+  }</p>${rows}${v.is === 'none' ? '' : cloudAsk()}</div>`;
+}
 /** In each part, what people ask for most comes first. */
 function guide(): void {
   const now = Date.now(),
     m = once('showers', () => showers(now)).find((c) => c.peak > now)!,
     e = once('eclipses', () => eclipses(now, 8))[0],
     l = launches && coming(launches.rows, now)[0],
-    out = nextOut();
+    out = outings()[0];
   wantLaunches();
   swap(
-    `<button class="back" type="button" data-do="whole" data-f="back">${icon('back')}Whole Earth</button><h1 class="name">What to see</h1><div class="scroll"><h2>Tonight</h2>${
+    `<button class="back" type="button" data-do="whole" data-f="back">${icon('back')}Whole Earth</button><h1 class="name">What to see</h1>${state.place ? fromPlace() : ''}<div class="scroll">${atAGlance()}<h2>In the sky</h2>${
       doRow('tosee', 'Space stations passing over', out ? hourOf(out.from) : '') + doRow('planets', 'Planets', '')
-    }${page('seen', 'What did I just see?', '')}${doRow('trains', 'Starlink trains', '')}${page('aurora', 'Aurora', '')}<h2>Coming up</h2>${page('meteors', 'Meteor showers', `${m.s.name}, ${dayOf(m.peak)}`)}${page('eclipses', 'Eclipses', dayOf(e.peak))}${page('launches', 'Rocket launches', l ? (l.sure === 'minute' || l.sure === 'hour' ? `next in ${span(l.t - now)}` : dayOf(l.t)) : '')}<h2>Explore</h2>${doRow('station', 'Follow the Space Station', '')}${TOURS.map((t) => `<button class="row" type="button" data-tour="${t.id}" data-f="tour${t.id}" style="grid-template-columns:minmax(0,1fr) auto"><span class="nm">${esc(t.name)}</span><span class="cd">${t.steps.length} stops</span></button>`).join('')}${doRow('compare', 'Compare two things', '')}${page('birthday', 'The sky on your birthday', '')}<div style="height:24px"></div></div>`,
+    }${page('seen', 'What did I just see?', '')}${page('dark', 'Find a dark sky', '')}${doRow('trains', 'Starlink trains', '')}${page('aurora', 'Aurora', '')}<h2>Coming up</h2>${page('meteors', 'Meteor showers', `${m.s.name}, ${dayOf(m.peak)}`)}${page('eclipses', 'Eclipses', dayOf(e.peak))}${page('launches', 'Rocket launches', l ? (l.sure === 'minute' || l.sure === 'hour' ? `next in ${span(l.t - now)}` : dayOf(l.t)) : '')}<h2>Explore</h2>${doRow('station', 'Follow the Space Station', '')}${TOURS.map((t) => `<button class="row" type="button" data-tour="${t.id}" data-f="tour${t.id}" style="grid-template-columns:minmax(0,1fr) auto"><span class="nm">${esc(t.name)}</span><span class="cd">${t.steps.length} stops</span></button>`).join('')}${doRow('compare', 'Compare two things', '')}${page('birthday', 'The sky on your birthday', '')}<div style="height:24px"></div></div>`,
     'guide',
   );
 }
@@ -122,7 +186,7 @@ function meteorPage(): void {
       })
       .join(
         '',
-      )}<p class="quiet">Counts are for a dark place in the country, and a guess: showers surprise people. In a city, expect a quarter of that.</p>${zone()}${state.place ? cloudAsk() : ''}</div>`,
+      )}<p class="quiet">Counts are for a dark place in the country, and a guess: showers surprise people. In a city, expect a quarter of that.</p>${state.place ? `<button class="link" type="button" data-page="dark" data-f="dark">${icon('tonight')}Find a dark sky near you</button>` : ''}${zone()}${state.place ? cloudAsk() : ''}</div>`,
     'meteors',
   );
 }
@@ -274,9 +338,11 @@ function wantLaunches(): void {
     .catch(() => (noLaunches = true))
     .then(() => state.scope === 'place' && /^(launches|guide)$/.test(state.tonight) && draw());
 }
-/** Pads with a launch to come, for their names on the globe. */
-export const pads = (): { name: string; lat: number; lon: number }[] => {
-  if (state.tonight !== 'launches' || state.scope !== 'place' || !launches) return [];
+/** Places that the page on show has names for, to write on the globe. */
+export const pins = (): { name: string; lat: number; lon: number }[] => {
+  if (state.scope !== 'place') return [];
+  if (state.tonight === 'dark') return spots.list.map((s) => ({ name: SKIES[s.sky].name, lat: s.lat, lon: s.lon }));
+  if (state.tonight !== 'launches' || !launches) return [];
   const by = new Map<string, Launch>();
   for (const l of coming(launches.rows, Date.now())) if (!by.has(l.place)) by.set(l.place, l);
   return [...by.values()].map((l) => ({ name: `${l.rocket}, ${dayOf(l.t)}`, lat: l.lat, lon: l.lon }));
@@ -422,7 +488,82 @@ const why = (t: string) =>
   app.geoAllowed
     ? `Share your location ${t}. It stays on this device.`
     : `Search for your city, or tap your spot on the globe, ${t}.`;
+// ---------- a dark sky ----------
+interface Nearby {
+  key: string;
+  /** Number in SKIES, or -1 until it is known. */
+  here: number;
+  list: Spot[];
+  lost: boolean;
+}
+let spots: Nearby = { key: '', here: -1, list: [], lost: false };
+const placeKey = () => (state.place ? `${state.place.lat},${state.place.lon},${app.countries.length > 0}` : '');
+async function wantSpots(): Promise<void> {
+  const p = state.place!,
+    mine: Nearby = { key: placeKey(), here: -1, list: [], lost: false };
+  spots = mine;
+  try {
+    const near = await around(p.lat, p.lon);
+    mine.here = skyOf(valueAt(near, p.lat, p.lon));
+    mine.list = darker(near, p.lat, p.lon, (a, o) => !!over(a, o));
+  } catch {
+    mine.lost = true;
+  }
+  if (spots === mine && state.tonight === 'dark') draw();
+}
+/** Where a spot is, told from the nearest town that people may know. */
+function whereabouts(s: Spot): string {
+  let best = '',
+    least = 60;
+  for (const c of app.cities) {
+    if (Math.abs(c[3] - s.lat) > 0.6) continue;
+    const n = (s.lat - c[3]) * 111.2,
+      e = (s.lon - c[4]) * 111.2 * Math.cos((s.lat * Math.PI) / 180),
+      km = Math.hypot(n, e);
+    if (km < least) {
+      least = km;
+      best = km < 5 ? `By ${c[0]}` : `${num(Math.round(km))} km ${compass((Math.atan2(e, n) * 180) / Math.PI + 360)} of ${c[0]}`;
+    }
+  }
+  return best || (over(s.lat, s.lon) ?? '');
+}
+function darkPage(): void {
+  const p = state.place;
+  if (p && spots.key !== placeKey()) void wantSpots();
+  if (open !== NONE && !spots.list.some((_, i) => String(i) === open)) open = '0';
+  const { here, list: l, lost } = spots;
+  swap(
+    `${tonightHead('Find a dark sky')}${p ? '' : askPlace(why('to see how dark your sky is, and where the nearest darker one lies'))}<div class="scroll">${
+      !p
+        ? ''
+        : lost
+          ? '<p class="note">The map of the night sky couldn’t load. Check your connection and try again.</p>'
+          : here < 0
+            ? spinner
+            : `<h2>Where you are</h2><p class="note">${SKIES[here].name}. ${SKIES[here].see}</p>${
+                l.length
+                  ? `<h2>Darker places near you</h2>${l
+                      .map((s, i) =>
+                        fold(
+                          'd',
+                          String(i),
+                          SKIES[s.sky].name,
+                          [whereabouts(s)],
+                          `${num(Math.round(s.km))} km`,
+                          () =>
+                            `<p class="note">${SKIES[s.sky].see} It is ${num(Math.round(s.km))} km to the ${compass(s.az)} as the crow flies.</p><div class="acts">${act('spot', 'pin', 'Show it', true)}<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${s.lat.toFixed(3)}%2C${s.lon.toFixed(3)}" target="_blank" rel="noopener">${icon('globe')}Open in Maps</a></div>`,
+                        ),
+                      )
+                      .join('')}`
+                  : `<p class="note">${here > 3 ? 'It doesn’t get much darker than this.' : `Nowhere within ${REACH} km is much darker.`}</p>`
+              }`
+    }<p class="quiet">The glow on the globe is where town lights hide the stars. It is worked out from NASA’s picture of city lights and checked against people’s own measurements, so a single street lamp or a hill in the way isn’t in it. Look for a spot you are allowed to be on, and go on a night without a bright Moon.</p></div>`,
+    'dark',
+  );
+}
+
 const VIEWS: Partial<Record<Page, () => void>> = {
+  dark: darkPage,
   guide,
   meteors: meteorPage,
   eclipses: eclipsePage,
@@ -476,6 +617,11 @@ const GO: Record<string, () => void> = {
   pad() {
     const l = launchNow();
     app.cosmos.toGround(l.lat, l.lon, 1.6, 1600);
+    if (phone()) sheetTo('peek');
+  },
+  spot() {
+    const s = spots.list[+open];
+    app.cosmos.toGround(s.lat, s.lon, 1.25, 1600);
     if (phone()) sheetTo('peek');
   },
   launch: () => remind('Rocket launch', launchEntry(launchNow(), SITE), 'launch'),
@@ -537,6 +683,11 @@ export function initHappenings(): void {
     if (was === 'aurora') void setAurora('page', false);
     if (was === 'birthday') born.ms = 0;
     if (now === 'aurora') void setAurora('page', true);
+    app.globe.showGlow = now === 'dark';
+    if (now === 'dark' && !app.globe.hasGlow)
+      void skyMap(app.globe.fine ? 4096 : 2048)
+        .then((m) => app.globe.setGlow(m))
+        .catch(() => {});
     app.mark = null;
     was = now;
   });

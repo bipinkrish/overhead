@@ -60,6 +60,8 @@ Every city of over a million people also has a calendar to subscribe to, such as
 - **What did I just see?** looks at CelesTrak's list of bright objects, the three craft with passes, Starlink trains, five planets and the ten brightest stars, within five minutes and 60° of what was reported. It knows nothing about aircraft.
 - **Aurora** is NOAA's picture for the next half hour, asked for by the browser while it is on show. The storm needed at a place follows from its magnetic latitude, 2° for each step.
 - **Rocket launches** are fetched by the job, never by a visitor's browser, because Launch Library allows 15 requests an hour.
+- **The verdict on tonight** needs the cloud forecast. Two clear hours in the dark make a good night. Without a forecast it only says when it is dark.
+- **Dark skies** come from `public/dark/sky.webp`, made by `scripts/build_dark.py`. Each point adds up the city lights within 200 km, weakened by distance to the power of 2.31. That was fitted to 1,251 places with clear, moonless readings from Globe at Night. Fitted on the Americas and tried elsewhere, and the other way round, it was typically 0.5 magnitudes off, so the page gives kinds of sky and no figures. City centres come out about a magnitude too dark because the picture of the lights is overexposed there, and observatories on mountains near towns come out too bright.
 - **Clouds** are the one thing that sends a location anywhere: rounded to 0.1°, to Open-Meteo, after someone presses the button. The choice is kept in the browser and can be turned off.
 
 ## Moving around

@@ -47,6 +47,10 @@ const credits = (): [string, string][] => [
   [a('https://thespacedevs.com/llapi', 'Launch Library 2'), ' by The Space Devs: rocket launches'],
   [a('https://www.swpc.noaa.gov', 'NOAA Space Weather Prediction Center'), ': aurora and storm forecasts'],
   [a('https://open-meteo.com', 'Open-Meteo'), ', CC BY 4.0: cloud forecasts'],
+  [
+    a('https://globeatnight.org', 'Globe at Night'),
+    ', NSF NOIRLab, CC BY 4.0: measurements of the night sky, which the map of its glow is fitted to',
+  ],
   [a('https://www.imo.net', 'International Meteor Organization'), ': when meteor showers peak, and how strong they are'],
   [a('https://api.starlink.com/public-files/ephemerides/MANIFEST.txt', 'SpaceX'), ': paths of the newest Starlink satellites'],
   [

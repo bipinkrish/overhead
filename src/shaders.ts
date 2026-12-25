@@ -78,6 +78,9 @@ void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);vec2 q=vUv+vec2(
  vec3 col=mix(vec3(1.,.46,.20),vec3(1.,.985,.97),smoothstep(-.02,.30,m))*max(m+.05,0.)*1.12*lit;float mu=clamp(dot(n,v),0.,1.);vec4 td=textureLod(tToday,vUv,5.);c*=1.-uToday*smoothstep(.012,.05,max(td.g,td.b));
  col=mix(col,vec3(.115,.265,.60)*max(m+.1,0.),pow(1.-mu,2.6)*.5)*mix(.012,1.,1.-gone());
  gl_FragColor=vec4(col+vec3(.0012,.0018,.0036)*c,c*.95*uClouds*uThin);}`;
+/** Glow of towns in the night sky, over a darkened ground so that it shows by day too. */
+export const glowFrag = /* glsl */ `uniform sampler2D tGlow;uniform float uA;varying vec2 vUv;varying vec3 vN,vW,vP;
+void main(){float k=smoothstep(.05,.60,texture2D(tGlow,vUv).r);gl_FragColor=vec4(mix(vec3(.003,.006,.014),mix(vec3(.42,.10,.02),vec3(1.05,.74,.36),k),smoothstep(0.,.22,k)),.84*uA);}`;
 /** Aurora, as a thin shell of light where NOAA says it is. It shows against the night, brighter edge-on, in slow rays. */
 export const auroraFrag = /* glsl */ `uniform sampler2D tChance;uniform vec3 uSun;uniform float uA,uT;varying vec2 vUv;varying vec3 vN,vW,vP;
 void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float p=texture2D(tChance,vec2(fract(vUv.x+.5),vUv.y)).r*2.55;

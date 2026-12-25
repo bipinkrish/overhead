@@ -15,6 +15,7 @@ import { BRIGHT, brightness, magnitude, season } from '../src/tonight.ts';
 import { trains } from '../src/trains.ts';
 import { eclipses, title } from '../src/eclipses.ts';
 import { showers } from '../src/meteors.ts';
+import { SKIES } from '../src/dark.ts';
 import type { Facts, Source } from './facts.ts';
 
 export interface Page {
@@ -195,6 +196,35 @@ export const PAGES: Page[] = [
         'What is an annular eclipse?',
         'The Moon is a little further away than usual, so it looks too small to cover the whole Sun and leaves a bright ring. You need eclipse glasses the whole time.',
       ],
+    ],
+  },
+  {
+    at: 'dark-sky',
+    name: 'Find a dark sky',
+    title: 'Find a dark sky near you for stargazing',
+    description:
+      'See how dark your night sky is and where the nearest place lies that shows the Milky Way, on a 3D map of the glow from towns and cities.',
+    view: 'md',
+    card: `(window.app.aboveMe('dark'), window.app.app.cosmos.toGround(46, 9, 2.1, 600))`,
+    first: () =>
+      `<p>Share your location or search for your city to see how dark your sky is, and the nearest places that are darker.</p>${table(
+        ['Sky', 'What you can see'],
+        SKIES.map((s) => [s.name, s.see]),
+      )}`,
+    more: [
+      [
+        'Why can’t I see the Milky Way from town?',
+        'Street lamps light up the air itself. That glow is brighter than the faint stars, so they disappear. A large city can spoil the sky more than 100 km away.',
+      ],
+      [
+        'How is the map made?',
+        'From NASA’s picture of city lights. Each point adds up the light that reaches its sky from towns up to 200 km away. The result was fitted to over 1,000 places where people measured their sky for Globe at Night. It can’t know about a single lamp, a hill in the way, or lights that are newer than the picture.',
+      ],
+      [
+        'When should I go?',
+        'On a clear night around new Moon, when the sky has been dark for an hour. Give your eyes 20 minutes, and use a red light if you need one.',
+      ],
+      ['Where does my location go?', 'It stays on your device. The map is downloaded and searched there.'],
     ],
   },
   {

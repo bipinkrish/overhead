@@ -1080,6 +1080,10 @@ h2 small {
     border-color var(--t),
     color var(--t);
 }
+a.btn {
+  color: inherit;
+  text-decoration: none;
+}
 .btn.main {
   border-color: var(--ink);
 }
@@ -1477,6 +1481,21 @@ body[data-still='true'] #time {
 }
 .unfold .acts {
   margin: 10px 0 14px;
+}
+/* tonight in one look */
+.verdict {
+  padding-bottom: 6px;
+}
+.verdict > b {
+  display: block;
+  margin-top: 14px;
+  font-size: 21px;
+  font-weight: 300;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.verdict .note {
+  margin: 6px 0 8px;
 }
 /* one line, such as a question */
 .row.fold.plain {

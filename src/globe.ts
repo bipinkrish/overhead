@@ -13,7 +13,7 @@ import { NASA_MODELS, PURPOSES, type Sat } from './catalog.ts';
 import { batch, generic, kindOf, nasa, type Kind } from './models.ts';
 import { E, clamp, smooth } from './scales.ts';
 import { moonAt, sunAt } from './eclipses.ts';
-import { airFrag, airVert, auroraFrag, cloudFrag, earthFrag, earthVert, pointFrag, pointVert } from './shaders.ts';
+import { airFrag, airVert, auroraFrag, glowFrag, cloudFrag, earthFrag, earthVert, pointFrag, pointVert } from './shaders.ts';
 import { Tiles, across, levelFor, toneOf, type Piece } from './tiles.ts';
 import { hexLight } from './tone.ts';
 
@@ -91,6 +91,7 @@ export class Globe {
   private clouds: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private aurora: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private shadowLine: Line2;
+  private glow: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private air: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private borders: THREE.LineSegments | null = null;
   private outline: LineSegments2;
@@ -267,6 +268,19 @@ export class Globe {
         blending: THREE.AdditiveBlending,
       }),
     );
+    this.glow = new THREE.Mesh(
+      geo,
+      new THREE.ShaderMaterial({
+        vertexShader: earthVert,
+        fragmentShader: glowFrag,
+        uniforms: { tGlow: { value: dark }, uA: { value: 0 } },
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    this.glow.scale.setScalar(1.0026); // just over the clouds
+    this.glow.renderOrder = 2;
+    this.glow.visible = false;
     this.aurora.scale.setScalar(1.017); // some 110 km up
     this.aurora.renderOrder = 2;
     this.aurora.visible = false;
@@ -348,6 +362,7 @@ export class Globe {
       this.earth,
       this.clouds,
       this.air,
+      this.glow,
       this.aurora,
       this.shadowLine,
       this.outline,
@@ -701,6 +716,18 @@ export class Globe {
     u.value = t;
   }
   hasAurora = false;
+  /** Whether the glow of towns is drawn, once its map is here. */
+  showGlow = false;
+  hasGlow = false;
+  setGlow(map: ImageBitmap): void {
+    const t = new THREE.Texture(map);
+    t.flipY = false;
+    t.format = THREE.RedFormat;
+    t.wrapS = THREE.RepeatWrapping;
+    t.needsUpdate = true;
+    this.glow.material.uniforms.tGlow.value = t;
+    this.hasGlow = true;
+  }
   /** Tell the ground where the Moon is while its shadow may be on it. */
   private shade(ms: number): void {
     if (Math.abs(ms - this.shadeAt) < 900) return;
@@ -946,7 +973,7 @@ export class Globe {
         fr = this.frames;
       q.uS.value = clamp((ms / 120000 - fr.k) / fr.stride, -0.4, 1.4);
       q.uH.value = 120 * fr.stride;
-      q.uFade.value = fr.a ? this.fade : 0;
+      q.uFade.value = fr.a ? this.fade * (1 - this.glow.material.uniforms.uA.value) : 0;
       const wide =
         this.mode === 'orbit'
           ? clamp(this.height / (2 * Math.tan((cam.fov * D2R) / 2)) / Math.max(0.6, this.dist) / 330, 0.6, 1)
@@ -966,6 +993,9 @@ export class Globe {
     const show = !(inSky && steady);
     this.earth.visible = this.air.visible = this.clouds.visible = show;
     this.aurora.visible = show && au.uA.value > 0.01;
+    const gl = this.glow.material.uniforms.uA;
+    gl.value += ((this.showGlow && this.hasGlow ? 1 : 0) - gl.value) * (1 - Math.exp(-dt * 4));
+    this.glow.visible = show && gl.value > 0.01;
     if (this.markerPos) this.marker.visible = show && this.dist < 24;
     this.outline.visible = show && this.focus * closeUp > 0.02 && u.uPlace.value < 0.5 && this.hasOutline;
     this.clouds.material.uniforms.uThin.value = 1 - 0.55 * smooth(1.55, 1.12, cam.position.length());
@@ -1070,7 +1100,14 @@ export class Globe {
   private pickNear(ms: number): void {
     this.nearSet = [];
     const want = new Set<number>();
-    if (this.points && this.showNear && this.mode !== 'sky' && (this.mode !== 'orbit' || this.dist <= 1.95) && this.fade >= 0.6) {
+    if (
+      this.points &&
+      this.showNear &&
+      !this.showGlow &&
+      this.mode !== 'sky' &&
+      (this.mode !== 'orbit' || this.dist <= 1.95) &&
+      this.fade >= 0.6
+    ) {
       while (this.inst.length < KINDS.length) this.readyNear();
       const p = [0, 0, 0],
         v = new V(),

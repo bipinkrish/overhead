@@ -37,6 +37,7 @@ export const PAGES = {
   b: 'birthday',
   a: 'aurora',
   l: 'launches',
+  d: 'dark',
 } as const;
 export type Page = (typeof PAGES)[keyof typeof PAGES];
 /** Those about other times, where the clock may go as far as it does in the Solar System. */

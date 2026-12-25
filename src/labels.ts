@@ -4,7 +4,7 @@ import { $ } from './dom.ts';
 import { app, current } from './app.ts';
 import { D2R, ecef } from './astro.ts';
 import { unfolded } from './fold.ts';
-import { pads } from './happenings.ts';
+import { pins } from './happenings.ts';
 import { world } from './globe.ts';
 import { state } from './state.ts';
 interface T {
@@ -101,7 +101,7 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
     if (s) out.push({ text: app.sats[state.selected].name, x: s.x, y: s.y, cls: 'big', rank: 400, dy: 26 });
   }
   if (!sky && g.dist < 14)
-    for (const [i, q] of pads().entries()) {
+    for (const [i, q] of pins().entries()) {
       const w = world(ecef(q.lat, q.lon)),
         s = w.dot(o) > 1.02 ? g.project(w) : null; // on the near side
       if (s) out.push({ text: q.name, x: s.x, y: s.y, cls: 'craft', rank: 240 - i, dy: 0 });

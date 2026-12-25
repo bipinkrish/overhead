@@ -11,6 +11,7 @@ Overhead is built on work that other people share. The [MIT licence](LICENSE) co
 | Rocket launches | [Launch Library 2](https://thespacedevs.com/llapi), The Space Devs | Free to use, with credit |
 | Aurora and geomagnetic storm forecasts, loaded as you look | [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov) | Public domain |
 | Cloud forecasts, loaded only if you ask for them | [Open-Meteo](https://open-meteo.com) | CC BY 4.0; free for non-commercial use |
+| Glow of towns in the night sky | Worked out from the city lights below, and fitted to sky measurements from [Globe at Night](https://globeatnight.org), a program of NSF NOIRLab, 2018 to 2025 | CC BY 4.0 |
 | Meteor showers | [International Meteor Organization](https://www.imo.net) 2027 calendar; Jenniskens 1994 | Facts |
 | Spacecraft, moons, asteroids, close approaches | NASA/JPL [Horizons](https://ssd.jpl.nasa.gov/horizons/), Small-Body Database, [CNEOS](https://cneos.jpl.nasa.gov/ca/) | No licence stated; credit NASA/JPL |
 | Star distances and names | [HYG Database v4.1](https://www.astronexus.com/hyg), David Nash | CC BY-SA 4.0. Files made from it are too |
