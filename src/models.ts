@@ -275,6 +275,9 @@ export function generic(kind: Kind): THREE.Group {
   return normalise(g);
 }
 
+/** A model with its own size, axes and feet on the ground, for one that stands somewhere. */
+export const nasaAsIs = async (name: string): Promise<THREE.Group> =>
+  (await loader.loadAsync(`./models/${name}.glb`)).scene;
 /** Scales any model to a bounding radius of one around its own centre. */
 function normalise(o: THREE.Object3D): THREE.Group {
   o.updateMatrixWorld(true);

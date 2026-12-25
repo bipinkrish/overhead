@@ -59,6 +59,7 @@ const P: Record<string, string> = {
     '<path d="M1.7 9S4.3 4.2 9 4.2 16.3 9 16.3 9 13.7 13.8 9 13.8 1.7 9 1.7 9z"/><circle cx="9" cy="9" r="2.1"/><path d="m3.2 14.8 11.6-11.6"/>',
   sliders:
     '<path d="M2.5 5.5h6M13 5.5h2.5M2.5 12.5h2.5M9.5 12.5h6"/><circle cx="10.8" cy="5.5" r="2.1"/><circle cx="7.2" cy="12.5" r="2.1"/>',
+  path: '<circle cx="4" cy="14" r="1.6"/><circle cx="14" cy="4" r="1.6"/><path d="M5.6 14h5.2a2.5 2.5 0 0 0 0-5H7.2a2.5 2.5 0 0 1 0-5h5.2"/>',
   play: '<path d="M6 3.8v10.4l8-5.2z" fill="currentColor"/>',
   pause: '<path d="M6 4v10M12 4v10" stroke-width="2"/>',
   slower: '<path d="M4 9h10"/>',

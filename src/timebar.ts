@@ -18,6 +18,7 @@ import {
   toDeep,
   togglePlay,
 } from './app.ts';
+import { worldOf } from './landers.ts';
 import { LY_KM } from './stars.ts';
 import { sunElevation } from './astro.ts';
 import { reach as limit, roams, state } from './state.ts';
@@ -296,7 +297,7 @@ function viewKm(): number {
   if (app.cosmos.lightYears > 0.02) return app.cosmos.lightYears * LY_KM;
   const c = app.cosmos;
   if (c.focus === 'earth' && c.out < 0.02) return Math.max(0.03, c.distR - 1) * 6371;
-  if (c.out < 0.5) return Math.max(3e5, app.space.facts(c.focus, state.time)?.earth ?? 1e9);
+  if (c.out < 0.5) return Math.max(3e5, app.space.facts(worldOf(c.focus), state.time)?.earth ?? 1e9);
   return (c.dist * 0.4) / U;
 }
 let my = -1;

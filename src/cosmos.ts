@@ -28,6 +28,10 @@ import { Exo, reachOf } from './exo.ts';
 import { G90, GAL, GC, GC_DIR, GN, HOLE, SPOT } from './galactic.ts';
 import { Wonders } from './wonders.ts';
 import type { Viewpoint } from './viewpoint.ts';
+import { Ground, METRE } from './ground.ts';
+import { LANDERS, WORLDS, axesAt, worldOf } from './landers.ts';
+import type { extent } from './routes.ts';
+import { Trail } from './trail.ts';
 import { Visits } from './visits.ts';
 import { Galaxies } from './galaxies.ts';
 import { AXIS, Hole, RS_LY, SSTARS } from './hole.ts';
@@ -42,7 +46,8 @@ export const LEAVE = 48,
 interface Fly {
   D0: V3;
   D1: V3 | null;
-  ground: boolean;
+  /** What its directions turn with, when it goes to a place on the ground. */
+  ground?: THREE.Quaternion;
   pan: V3;
   /** Where the middle of the view ends up, off the thing in focus. */
   pan1?: V3;
@@ -53,6 +58,23 @@ interface Fly {
   ms: number;
   apex: number;
   done?: () => void;
+  /** Up from a lander, when the flight starts at one. */
+  rise?: Rise;
+  roll?: Roll;
+}
+/** The turn between north at the top, as from above, and a level horizon at a lander, spread over the whole flight. */
+interface Roll {
+  id: string;
+  /** Which way over the ground the camera faces at the lander, on the axes of its world. */
+  ahead: V3;
+  down: boolean;
+}
+/** A straight way up from a lander, with the lander in view until the ground below the camera takes its place. On the axes of its world, from the middle. */
+interface Rise {
+  eye0: V3;
+  eye1: V3;
+  look0: V3;
+  look1: V3;
 }
 /** A journey between stars: out until both are in view, across, and in. */
 interface Hop {
@@ -89,6 +111,9 @@ export class Cosmos {
   readonly hole: Hole;
   readonly won: Wonders;
   readonly visits: Visits;
+  /** The worlds with measured ground. */
+  readonly grounds: Map<string, Ground>;
+  readonly trail: Trail;
   sky: StarField | null = null;
   private solar = new THREE.Group();
   /** The star everything hangs from. */
@@ -123,12 +148,15 @@ export class Cosmos {
   private drift = { x: 0, y: 0 };
   /** Fingers or buttons down on the picture. */
   private hands = 0;
+  /** Someone has turned the view at a landing place, so it no longer tilts by itself on the way down. */
+  private turned = false;
   /** What zooming in does to `pan`: bring the thing in focus to the middle, or keep the point under the pointer where it is. */
   private pull: 'none' | 'home' | V3 = 'none';
   /** Which way was up before the view took hold of something else, so the horizon eases over. */
   private tip: { from: V3; t0: number } | null = null;
   private qPrev = new THREE.Quaternion();
   private hasPrev = false;
+  private landPrev = { on: '', q: new THREE.Quaternion() };
   private blend: { from: Pose; t0: number; ms: number } | null = null;
   private last: Pose = { pos: new V(0, 0, 4), quat: new THREE.Quaternion(), fov: FOV };
   /** Glowing volumes are soft, so they are drawn at a lower resolution and laid over the picture. */
@@ -148,7 +176,7 @@ export class Cosmos {
 void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5)*part).rgb;gl_FragColor=vec4(1.-(1.-v*.72*k)*(1.-s),1.);}`,
   });
   private bloom: UnrealBloomPass;
-  private light = new THREE.PointLight(0xfff3e2, 4.4, 0, 0);
+  private light = new THREE.PointLight(0xffffff, 1, 0, 0);
   private hemi = new THREE.HemisphereLight(0x3a4f78, 0x6f9fe6, 0.8);
   onTap = (_x: number, _y: number, _touch: boolean) => {};
   onHover = (_x: number, _y: number) => {};
@@ -187,6 +215,10 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     this.exo = new Exo(this.scene);
     this.phone = phone;
     this.visits = new Visits(this.solar, this.space);
+    this.grounds = new Map(
+      [...WORLDS].map(([id, w]) => [id, new Ground(w, this.solar, this.space, tex, this.renderer, this.globe.fine)]),
+    );
+    this.trail = new Trail(this.solar, this.space, this.grounds);
     this.gal = new Galaxies(this.scene, this.soft, (u) => this.texture(u), phone);
     this.hole = new Hole(this.scene, this.soft, phone);
     this.won = new Wonders(this.scene, this.soft, (u) => this.texture(u), phone);
@@ -315,9 +347,12 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
             ? this.exo.size(this.ball(id)) * 1.3
             : id === 'earth'
               ? 1.11 * E
-              : id
-                ? this.space.size(id) * (id === 'saturn' ? 1.5 : this.space.craft.some((c) => c.id === id) ? 1.6 : 1.3)
-                : 3;
+              : LANDERS.has(id)
+                ? LANDERS.get(id)!.craft.size * 1.7 * METRE
+                : id
+                  ? this.space.size(id) *
+                    (id === 'saturn' ? 1.5 : this.space.craft.some((c) => c.id === id) ? 1.6 : WORLDS.has(id) ? 1.06 : 1.3)
+                  : 3;
   }
 
   /** Planet index for a focus such as 'x2'; -1 is the star itself. */
@@ -325,7 +360,29 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     return id[0] === 'x' ? +id.slice(1) : -1;
   }
   private absOf(id: string): V3 {
-    return this.sysI >= GAL ? new V() : this.sysI ? this.exo.abs(this.ball(id)) : this.space.abs(id);
+    return this.sysI >= GAL
+      ? new V()
+      : this.sysI
+        ? this.exo.abs(this.ball(id))
+        : LANDERS.has(id)
+          ? this.siteOf(id)
+          : this.space.abs(id);
+  }
+  /** The middle of a lander. */
+  private siteOf(id: string): V3 {
+    const { on, ground, craft } = LANDERS.get(id)!;
+    return this.siteUp(id)
+      .multiplyScalar((on.m + ground + craft.mid) * METRE)
+      .add(this.space.abs(on.id));
+  }
+  private siteUp(id: string): V3 {
+    const l = LANDERS.get(id)!;
+    return new V(...axesAt(l.lat, l.lon).up).applyQuaternion(this.groundOf(id));
+  }
+  /** The measured ground of the world in focus, once it is drawn. */
+  private get ground(): Ground | undefined {
+    const g = this.sysI ? undefined : this.grounds.get(worldOf(this.focus));
+    return g?.shown ? g : undefined;
   }
   private sizeOf(id: string): number {
     return this.sysI >= SPOT
@@ -336,7 +393,14 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
           ? (this.gal.radius(this.sysI - GAL) / 1000) * 0.25
           : this.sysI
             ? this.exo.size(this.ball(id))
-            : this.space.size(id);
+            : LANDERS.has(id)
+              ? LANDERS.get(id)!.craft.size * 0.7 * METRE
+              : this.space.size(id);
+  }
+  /** What the view turns with while it belongs to a place on the ground. */
+  private groundOf(id: string): THREE.Quaternion {
+    const on = worldOf(id);
+    return WORLDS.has(on) ? this.space.bodies.get(on)!.group.quaternion : this.globe.root.quaternion;
   }
 
   /** Where a place is, in light-years from the Sun. Seen from far enough away our own stars give way to the middle of the Galaxy. */
@@ -611,7 +675,15 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     }
     return false;
   }
-  private start(to: string, D1: V3 | null, l1: number, ms: number, ground = false, done?: () => void, pan1?: V3): void {
+  private start(
+    to: string,
+    D1: V3 | null,
+    l1: number,
+    ms: number,
+    ground?: THREE.Quaternion,
+    done?: () => void,
+    pan1?: V3,
+  ): void {
     const same = to === this.focus || this.slide > 0.985,
       from = same ? to : this.focus;
     this.vy = this.vp = this.drift.x = this.drift.y = 0;
@@ -620,9 +692,20 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (!same) {
       apex = Math.log(Math.max(this.absOf(from).distanceTo(this.absOf(to)) * 0.85, 1e-3));
     }
+    const rise = this.riseTo(to, D1, l1, ground),
+      roll = rise
+        ? {
+            id: this.focus,
+            ahead: new V(0, 1, -1).applyQuaternion(this.camera.quaternion).applyQuaternion(this.landPrev.q.clone().invert()),
+            down: false,
+          }
+        : D1 && LANDERS.has(to)
+          ? { id: to, ahead: D1.clone().negate(), down: true }
+          : undefined;
     this.focus = to;
+    this.turned = false;
     if (this.reduced) {
-      if (D1) this.D.copy(ground ? D1.clone().applyQuaternion(this.globe.root.quaternion) : D1);
+      if (D1) this.D.copy(ground ? D1.clone().applyQuaternion(ground) : D1);
       this.l = this.lTo = l1;
       this.fly = null;
       this.recentre();
@@ -631,8 +714,51 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       return;
     }
     const D0 = this.D.clone();
-    if (ground) D0.applyQuaternion(this.globe.root.quaternion.clone().invert());
-    this.fly = { D0, D1, ground, pan: this.pan.clone(), pan1, l0: this.l, l1, from, t0: performance.now(), ms, apex, done };
+    if (ground) D0.applyQuaternion(ground.clone().invert());
+    this.fly = {
+      D0,
+      D1,
+      ground,
+      pan: this.pan.clone(),
+      pan1,
+      l0: this.l,
+      l1,
+      from: rise ? to : from,
+      t0: performance.now(),
+      ms,
+      apex,
+      done,
+      rise,
+      roll,
+    };
+  }
+  /** The way up, if a flight goes from a lander to somewhere above it. */
+  private riseTo(to: string, D1: V3 | null, l1: number, ground?: THREE.Quaternion): Rise | undefined {
+    const id = this.focus,
+      l = LANDERS.get(id);
+    if (!l || !D1 || to !== l.on.id) return;
+    const up = new V(...axesAt(l.lat, l.lon).up),
+      end = ground ? D1.clone() : D1.clone().applyQuaternion(this.groundOf(to).clone().invert());
+    if (end.dot(up) < 0.6) return;
+    // the clock may just have been set, but the view still belongs to the ground as it was last drawn
+    const back = this.landPrev.q.clone().invert(),
+      look0 = up.multiplyScalar((l.on.m + l.ground + l.craft.mid) * METRE).add(this.pan.clone().applyQuaternion(back));
+    return {
+      look0,
+      eye0: this.D.clone().applyQuaternion(back).multiplyScalar(this.dist).add(look0),
+      eye1: end.clone().multiplyScalar(Math.exp(l1)),
+      look1: end.multiplyScalar(look0.length()),
+    };
+  }
+  /** One frame of it. What the view hangs from is right at every moment, so a hand can stop it anywhere. */
+  private climb(r: Rise, k: number, q: THREE.Quaternion): void {
+    const [a, b] = [r.eye0.distanceTo(r.look0), r.eye1.distanceTo(r.look1)],
+      part = (a * (b / a) ** ease(k) - a) / (b - a),
+      eye = r.eye0.clone().lerp(r.eye1, part),
+      look = r.look0.clone().lerp(r.look1, part);
+    this.D.copy(eye).sub(look).normalize().applyQuaternion(q);
+    this.l = this.lTo = Math.log(eye.length());
+    this.pan.copy(eye).applyQuaternion(q).addScaledVector(this.D, -this.dist);
   }
   /** Glide over the ground to a place, or in from anywhere to the Earth. Distance in Earth radii. */
   toGround(lat: number, lon: number, distR: number, ms = 1500): void {
@@ -647,7 +773,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       D1,
       l1,
       span > 1.6 ? clamp(1300 + span * 620, 2200, 5200) : ms * clamp(0.65 + here.angleTo(D1) * 0.35, 0.65, 1.35),
-      true,
+      this.globe.root.quaternion,
     );
   }
   /** Keep the direction, change only how far away we are from the Earth. */
@@ -731,7 +857,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       this.dirAbove(),
       l1,
       clamp(1500 + Math.abs(l1 - this.l) * 330, 1800, 5200),
-      false,
+      undefined,
       undefined,
       p.add(q).multiplyScalar(0.5).sub(this.rest(a, l1)),
     );
@@ -746,20 +872,15 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (!this.sysI) this.space.solve(ms);
   }
   /** The Earth in the middle, seen from a chosen side and distance (scene units). */
-  toView(dir: V3, d: number, ms = 0): void {
-    if (this.viaSun(() => this.toView(dir, d, ms))) return;
+  toView(dir: V3, d: number, ms = 0, on = 'earth'): void {
+    if (this.viaSun(() => this.toView(dir, d, ms, on))) return;
     if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
     if (Math.abs(dir.y) > 0.93) {
       dir.y = Math.sign(dir.y) * 0.93;
       dir.setLength(1);
     }
     const l1 = Math.log(d);
-    this.start(
-      'earth',
-      dir,
-      l1,
-      ms || clamp(1500 + Math.abs(l1 - this.l) * 330 + (this.focus === 'earth' ? 0 : 1500), 1800, 5200),
-    );
+    this.start(on, dir, l1, ms || clamp(1500 + Math.abs(l1 - this.l) * 330 + (this.focus === on ? 0 : 1500), 1800, 5200));
   }
   /** Over a place on the Moon or Mars. */
   toSite(id: string, dir: V3, span = 0): void {
@@ -773,6 +894,86 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     const l1 = Math.log(this.space.size(id) * (this.width < this.height ? 5.2 : 4.1)),
       l2 = span ? Math.max(l1, Math.log(span * (this.width < this.height ? 5.8 : 4.6))) : l1;
     this.start(id, D1, l2, clamp(1500 + Math.abs(l2 - this.l) * 330 + (id === this.focus ? 0 : 1500), 1800, 5200));
+  }
+  /** Down to a lander on the Moon. */
+  toLander(id: string): void {
+    if (this.viaSun(() => this.toLander(id))) return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
+    const { on, craft } = LANDERS.get(id)!;
+    this.grounds.get(on.id)!.fetch(id);
+    const q = this.groundOf(id),
+      back = q.clone().invert(),
+      down = () =>
+        this.start(
+          id,
+          this.beside(id).applyQuaternion(back.copy(q).invert()),
+          Math.log((this.width < this.height ? 8.6 : 5.4) * craft.size * METRE),
+          7500,
+          q,
+        );
+    this.descend(on.id, this.siteUp(id).applyQuaternion(back), down);
+  }
+  /** On to a place on a world: from its far side, round to above the place first. `up` is on the world's own axes. */
+  private descend(id: string, up: V3, down: () => void): void {
+    const q = this.groundOf(id);
+    if (worldOf(this.focus) === id && this.D.dot(up.clone().applyQuaternion(q)) > 0.6) return down();
+    this.start(id, up, Math.log(2.6 * this.space.size(id)), this.focus === id ? 2200 : 4600, q, down);
+  }
+  /** Over a whole path on the ground, high enough to see all of it. */
+  toPath(id: string, on: string, e: ReturnType<typeof extent>): void {
+    if (this.viaSun(() => this.toPath(id, on, e))) return;
+    if (this.globe.mode !== 'orbit') this.setMode('orbit', 1);
+    const land = this.grounds.get(on)!,
+      up = new V(...axesAt(e.lat, e.lon).up),
+      // the part of the picture that no panel or buttons cover, in half heights
+      room = (whole: number, off: number, edge: number) => Math.max(0.2, (whole - 2 * Math.abs(off) - 2 * edge) / this.height),
+      wide = e.across / room(this.width, this.offTo.x, this.width > 760 ? 130 : 20),
+      reach =
+        (Math.max(wide, e.up / room(this.height, this.offTo.y, 90)) * D2R * land.world.m * 1.08) / Math.tan((FOV * D2R) / 2);
+    land.fetch(id);
+    const over = () =>
+      this.start(
+        on,
+        up,
+        Math.log((land.world.m + land.height(up) + Math.max(reach, LANDERS.has(id) ? 250 : 9000)) * METRE),
+        5000,
+        this.groundOf(on),
+      );
+    if (this.focus === id) over();
+    else this.descend(on, up, over);
+  }
+  /** The next moment with the Sun well up over a place, or the same moment if it is up already. */
+  daylight(on: string, lat: number, lon: number, ms: number): number {
+    const b = this.space.bodies.get(on)!,
+      up = new V(...axesAt(lat, lon).up),
+      high = (t: number) => {
+        this.space.solve(t);
+        return up.clone().applyQuaternion(b.group.quaternion).dot(b.abs.clone().negate().normalize());
+      },
+      day = (on === 'moon' ? 29.53 : 1.0275) * 86400000;
+    let best = ms,
+      most = high(ms);
+    for (let i = 1; i <= 48 && most < 0.4; i++) {
+      const t = ms + (day * i) / 48,
+        k = high(t);
+      if (k > most) [best, most] = [t, k];
+    }
+    return best;
+  }
+  /** Where to stand to see a lander well: low, with the Sun to one side, and on the side with the ladder if there is a choice. */
+  private beside(id: string): V3 {
+    const l = LANDERS.get(id)!,
+      q = this.groundOf(id),
+      a = axesAt(l.lat, l.lon),
+      [e, n, up] = [a.east, a.north, a.up].map((v) => new V(...v).applyQuaternion(q)),
+      sun = this.absOf(id).negate(),
+      az = Math.atan2(sun.dot(n), sun.dot(e)),
+      best = [1.05, -1.05].map((k) => az + k).reduce((x, y) => (Math.cos(y) < Math.cos(x) ? y : x));
+    return e
+      .multiplyScalar(Math.cos(best))
+      .addScaledVector(n, Math.sin(best))
+      .multiplyScalar(Math.cos(0.2))
+      .addScaledVector(up, Math.sin(0.2));
   }
   /** A direction that shows a mostly sunlit Earth, as near as possible to a longitude we would like to see. */
   litDir(lon?: number, lat = 14): V3 {
@@ -893,6 +1094,11 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     this.l = this.lTo = l;
     this.pan.copy(eye).addScaledVector(this.D, -dist).sub(this.rest(id, l));
     this.tip = { from: up, t0: performance.now() };
+    this.turned = false;
+  }
+  /** The world that carries what is in focus: too close to be a thing of its own. */
+  private under(id: string): boolean {
+    return id !== this.focus && id === worldOf(this.focus);
   }
   /** The world under a point on the screen, or the one nearest to it within `r` pixels. */
   private worldAt(x: number, y: number, r: number): { id: string; far: number } | null {
@@ -903,6 +1109,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     let best: { id: string; far: number } | null = null,
       least = r;
     for (const w of this.worlds()) {
+      if (this.under(w.id)) continue;
       const v = w.at.clone().sub(eye),
         far = v.length(),
         miss = Math.max(0, (v.angleTo(ray) - Math.asin(Math.min(1, w.R / far))) * pxk);
@@ -927,12 +1134,14 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
   }
   /** Settle what the view hangs from after it has been moved: whichever world now looks clearly the biggest. */
   private adopt(): void {
+    if (LANDERS.has(this.focus)) return; // everything else in the sky is bigger than a lander
     const eye = this.eye(),
       pxk = this.height / (2 * Math.tan((this.camera.fov * D2R) / 2));
     let best = '',
       most = 14 / pxk,
       far = 0;
     for (const w of this.worlds()) {
+      if (this.under(w.id)) continue;
       const d = eye.distanceTo(w.at),
         size = w.R / d;
       if (w.id === this.focus) most = Math.max(most, size * 1.6);
@@ -947,7 +1156,12 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
   /** Free space between the camera and the nearest world. */
   private get clear(): number {
     const eye = this.eye();
-    return this.worlds().reduce((m, w) => Math.min(m, Math.max(w.R * 0.08, eye.distanceTo(w.at) - w.R)), 1e5);
+    return this.worlds().reduce((m, w) => Math.min(m, this.over(w, eye.clone().sub(w.at))), 1e5);
+  }
+  /** Free space above a world for a camera at `v` from its middle. */
+  private over(w: { id: string; R: number }, v: V3): number {
+    const g = this.grounds.get(w.id);
+    return g?.shown ? Math.max(g.floor(v), g.above(v)) : Math.max(w.R * 0.08, v.length() - w.R);
   }
   /** Never inside a world, however it was reached. */
   private keepOut(): void {
@@ -955,12 +1169,14 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     for (const w of this.worlds()) {
       const v = eye.clone().sub(w.at),
         d = v.length(),
-        least = w.R * 1.08;
+        g = this.grounds.get(w.id),
+        least = g?.shown ? d + g.floor(v) - g.above(v) : w.R * 1.08;
       if (d < least) this.pan.addScaledVector(v, (least - d) / Math.max(d, 1e-9));
     }
   }
   /** Decide where zooming in leads: to the world under the pointer, or on through empty space. */
   private head(x: number, y: number): void {
+    if (LANDERS.has(this.focus)) return void (this.pull = 'home');
     const mid = Math.hypot(x - this.width / 2 - this.off.x, y - this.height / 2 - this.off.y) < 60,
       size = this.sizeOf(this.focus) / this.dist,
       rad = (2 * Math.tan((this.camera.fov * D2R) / 2)) / this.height;
@@ -978,6 +1194,72 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     }
   }
 
+  /** The place on measured ground that zooming in brings to the middle, on its world's own axes. */
+  private bound: V3 | null = null;
+  private aimed = { x: -99, y: -99 };
+  private steer(x: number, y: number): void {
+    // while the pointer rests, it stays the same place
+    if (this.bound && WORLDS.has(this.focus) && Math.hypot(x - this.aimed.x, y - this.aimed.y) < 6) return;
+    this.aimed = { x, y };
+    this.bound =
+      WORLDS.has(this.focus) && !this.panned && this.ground
+        ? (this.groundUnder(x, y)?.applyQuaternion(this.groundOf(this.focus).clone().invert()) ?? null)
+        : null;
+  }
+  /** The place on the world in focus under a point on the screen, as a direction from its middle. */
+  private groundUnder(x: number, y: number): V3 | null {
+    const c = this.camera,
+      { pos, R } = this.space.bodies.get(this.focus)!,
+      o = c.position.clone().sub(pos),
+      ray = new V((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(c).sub(c.position).normalize(),
+      b = o.dot(ray),
+      k = b * b - o.lengthSq() + R * R;
+    return k > 0 ? o.addScaledVector(ray, -b - Math.sqrt(k)).normalize() : null;
+  }
+  /** On the way in to a place with a lander, hang from that place instead of the middle of its world. */
+  private land(x: number, y: number): void {
+    const here = this.focus;
+    if (!WORLDS.has(here) || !this.ground) return;
+    const eye = this.eye();
+    if (this.over({ id: here, R: 0 }, eye.clone().sub(this.absOf(here))) > this.space.size(here) * 0.3) return;
+    let best = '',
+      least = 110;
+    for (const id of LANDERS.keys()) {
+      if (worldOf(id) !== here) continue;
+      const at = this.siteOf(id),
+        s = this.project(at.clone().sub(eye).add(this.camera.position));
+      if (!s || eye.clone().sub(at).dot(this.siteUp(id)) < 0) continue;
+      const d = Math.min(
+        Math.hypot(s.x - x, s.y - y),
+        Math.hypot(s.x - this.width / 2 - this.off.x, s.y - this.height / 2 - this.off.y),
+      );
+      if (d < least) {
+        least = d;
+        best = id;
+      }
+    }
+    if (!best) return;
+    this.hold(best, eye.distanceTo(this.siteOf(best)));
+    this.pull = 'home';
+  }
+  /** One frame at a landing place: tilt towards the horizon on the way down and back on the way up, and let go of it when it is left behind. */
+  private stepLander(was: number, up: V3): void {
+    const dl = Math.log(this.dist / was),
+      km = this.dist / METRE / 1000;
+    if (dl < 0 && km < 8 && km > 0.1 && !this.turned) this.D.lerp(this.beside(this.focus), 1 - Math.exp(dl * 0.9)).normalize();
+    if (dl > 0 && km > 30) this.D.lerp(up, 1 - Math.exp(-dl * 1.2)).normalize();
+    const id = worldOf(this.focus),
+      mid = this.absOf(id),
+      eye = this.eye().sub(mid),
+      off = eye.clone().add(mid).distanceTo(this.absOf(this.focus)),
+      R = this.space.size(id);
+    if (this.dist > R * 0.4) {
+      this.hold(id, eye.length());
+      this.pull = 'home';
+    } else if (off > 50000 * METRE && this.adrift && this.pull !== 'home')
+      this.hold(id, Math.max(this.dist, this.over({ id, R }, eye)));
+  }
+
   // ---------- the camera, for the code of an embedded map ----------
   /** Which way is right and up for a camera in this direction. Always counted from the same axis, so that it can be undone. */
   private sides(D: V3): [V3, V3] {
@@ -990,6 +1272,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
   private compassOf(id: string, l: number): { from: 'ground' | 'sun' | 'space'; by: number } {
     if (this.amongStars || this.slideAt(l) > 0.5) return { from: 'space', by: 0 };
     if (!this.sysI && id === 'earth' && l < LE + Math.log(40)) return { from: 'ground', by: 0 };
+    if (LANDERS.has(id)) return { from: 'ground', by: 0 };
     const s = this.absOf(id).negate();
     return s.lengthSq() > 0 ? { from: 'sun', by: Math.atan2(s.x, s.z) } : { from: 'space', by: 0 };
   }
@@ -1001,7 +1284,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (g.mode === 'follow')
       return { from: 'craft', yaw: f.yaw, pitch: f.pitch, far: Math.log(f.dTo), pan: [0, 0, 0], focus: '' };
     const { from, by } = this.compassOf(this.focus, this.lTo),
-      D = from === 'ground' ? this.D.clone().applyQuaternion(g.root.quaternion.clone().invert()) : this.D,
+      D = from === 'ground' ? this.D.clone().applyQuaternion(this.groundOf(this.focus).clone().invert()) : this.D,
       [r, u] = this.sides(this.D),
       p = this.amongStars ? this.panLy.clone().divideScalar(this.dly) : this.pan.clone().divideScalar(this.dist);
     return {
@@ -1023,8 +1306,8 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     if (g.mode !== 'orbit') return;
     const yaw = v.yaw + (v.from === 'sun' ? this.compassOf(focus, v.far).by : 0),
       D1 = new V(Math.sin(yaw) * Math.cos(v.pitch), Math.sin(v.pitch), Math.cos(yaw) * Math.cos(v.pitch)),
-      ground = v.from === 'ground',
-      D = ground ? D1.clone().applyQuaternion(g.root.quaternion) : D1,
+      ground = v.from === 'ground' ? this.groundOf(focus) : undefined,
+      D = ground ? D1.clone().applyQuaternion(ground) : D1,
       [r, u] = this.sides(D),
       pan = new V().addScaledVector(r, v.pan[0]).addScaledVector(u, v.pan[1]).addScaledVector(D, v.pan[2]);
     if (this.amongStars) {
@@ -1042,8 +1325,15 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     } else if (f < 1 && x >= 0 && this.slide > 0.985 && !this.fly) {
       const id = this.pick(x, y, 70);
       if (id && (this.sysI ? id[0] === 'x' : this.space.bodies.has(id))) this.focus = id;
-    } else if (f < 1 && x >= 0 && !this.fly && !this.hop && !this.amongStars && this.globe.mode === 'orbit') this.head(x, y);
-    if (f > 1) this.pull = 'none';
+    } else if (f < 1 && x >= 0 && !this.fly && !this.hop && !this.amongStars && this.globe.mode === 'orbit') {
+      this.land(x, y);
+      this.head(x, y);
+      this.steer(x, y);
+    }
+    if (f > 1) {
+      this.pull = 'none';
+      this.bound = null;
+    }
     const g = this.globe;
     this.onHand();
     if (g.mode === 'follow') {
@@ -1172,7 +1462,35 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       const [la, lb] = this.ends();
       return new V(0, 1, 0).lerp(this.exo.normal, 1 - smooth(la, lb, this.l)).normalize();
     }
-    return new V(0, 1, 0).lerp(this.space.bodies.get('earth')!.spin, a).normalize();
+    const on = worldOf(this.focus),
+      north = new V(0, 1, 0);
+    // near the ground of the Moon or Mars, north is that world's own
+    if (WORLDS.has(on)) {
+      const R = Math.log(this.space.size(on));
+      north.lerp(this.space.bodies.get(on)!.spin, 1 - smooth(R + 0.26, R + 1.1, this.l)).normalize();
+    }
+    if (f?.roll) {
+      const u = this.siteUp(f.roll.id),
+        flat = (v: V3) => v.addScaledVector(u, -v.dot(u)).normalize(),
+        a = flat(f.roll.ahead.clone().applyQuaternion(this.groundOf(on))),
+        b = flat(north.clone()),
+        gone = clamp((performance.now() - f.t0) / f.ms, 0, 1),
+        k = smooth(0.1, 0.95, f.roll.down ? 1 - gone : gone);
+      // the far end may lie to one side of the lander, where north is what it is for that place
+      return a
+        .applyAxisAngle(u, Math.atan2(new V().crossVectors(a, b).dot(u), a.dot(b)) * k)
+        .addScaledVector(u, 1 - k)
+        .lerp(north, smooth(0.5, 1, k))
+        .normalize();
+    }
+    const place = [this.focus, f?.from ?? ''].find((id) => LANDERS.has(id));
+    if (place) {
+      // the horizon lies flat, but looking straight down north is up
+      const u = this.siteUp(place),
+        k = Math.max(smooth(Math.log(3e4 * METRE), Math.log(3e5 * METRE), this.l), smooth(0.97, 0.998, this.D.dot(u)));
+      return u.lerp(north, k).normalize();
+    }
+    return north.lerp(this.space.bodies.get('earth')!.spin, a).normalize();
   }
   private turn(yaw: number, pitch: number): void {
     const u = this.up(),
@@ -1190,6 +1508,8 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       this.lTo = this.l;
     }
     this.track = false;
+    this.bound = null;
+    this.turned = true;
     this.onHand();
   }
   private controls(): void {
@@ -1265,9 +1585,10 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       } else {
         if (this.hop) return;
         this.letGo();
-        const s = this.panned
-            ? 0.005 // there is no ground to keep under the finger
-            : clamp((this.dist / Math.max(1e-6, this.sizeOf(this.focus)) - 1) * rad * 1.04, 0, 0.0065),
+        const s =
+            this.panned || LANDERS.has(this.focus)
+              ? 0.005 * (WORLDS.has(this.focus) ? clamp((2 * this.clear) / this.dist, 0.02, 1) : 1) // there is no ground to keep under the finger
+              : clamp((this.dist / Math.max(1e-6, this.sizeOf(this.focus)) - 1) * rad * 1.04, 0, 0.0065),
           k = s / Math.max(0.3, Math.sqrt(1 - Math.min(1, this.D.dot(this.up()) ** 2)));
         this.turn(-dx * k, dy * s);
         this.vy = -dx * k * 60;
@@ -1339,8 +1660,8 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     let shift = 1;
     let fl = this.fly;
     // distance
-    if (this.hop) {
-      /* set by the journey */
+    if (this.hop || fl?.rise) {
+      /* set by the journey, or below once the ground is in its place */
     } else if (fl) {
       const k = clamp((now - fl.t0) / fl.ms, 0, 1),
         top = Math.max(fl.apex, fl.l0);
@@ -1370,7 +1691,18 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     }
     this.qPrev.copy(qe);
     this.hasPrev = true;
-    if (fl?.D1) {
+    const on = worldOf(this.focus),
+      qm = this.groundOf(on);
+    // close to the ground of a world the view turns with it, however fast the clock runs
+    if ((LANDERS.has(this.focus) || (on === this.focus && this.dist < 1.3 * sp.size(on))) && !fl && this.landPrev.on === on) {
+      const dq = qm.clone().multiply(this.landPrev.q.clone().invert());
+      this.D.applyQuaternion(dq);
+      this.pan.applyQuaternion(dq);
+    }
+    this.landPrev.on = on;
+    this.landPrev.q.copy(qm);
+    if (fl?.rise) this.climb(fl.rise, clamp((now - fl.t0) / fl.ms, 0, 1), qm);
+    else if (fl?.D1) {
       const k = clamp((now - fl.t0) / fl.ms, 0, 1),
         e = fl.from !== this.focus ? smooth(0.25, 0.8, k) : ease(k),
         a = fl.D0,
@@ -1382,7 +1714,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
         d.multiplyScalar(Math.sin((1 - e) * ang) / s).addScaledVector(b, Math.sin(e * ang) / s);
       } else d.lerp(b, e);
       d.normalize();
-      if (fl.ground) d.applyQuaternion(qe);
+      if (fl.ground) d.applyQuaternion(fl.ground);
       this.D.copy(d);
     } else if (!this.hop) {
       if (Math.abs(this.vy) + Math.abs(this.vp) > 1e-5) this.turn(this.vy * dt, this.vp * dt);
@@ -1405,7 +1737,15 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     // pivot: the body, sliding to the Sun as the whole system comes into view
     this.slide = this.slideAt(this.l);
     this.stepPan(was, dt, now);
-    const pivot = this.absOf(from)
+    if (LANDERS.has(this.focus) && !fl) this.stepLander(was, this.siteUp(this.focus));
+    if (this.bound && WORLDS.has(this.focus) && !fl && !this.panned && this.dist < was) {
+      // turn until the place is back under the pointer
+      const at = this.groundUnder(this.aimed.x, this.aimed.y);
+      if (at) this.D.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(at, this.bound.clone().applyQuaternion(qm)));
+      this.D.setY(clamp(this.D.y, -0.97, 0.97)).normalize();
+    }
+    if (this.ground) this.stayUp(this.ground, shift < 1 ? null : this.absOf(this.focus));
+    const pivot = this.absOf(shift < 1 ? from : this.focus)
       .lerp(this.absOf(this.focus), shift)
       .multiplyScalar(1 - this.slide)
       .add(this.pan);
@@ -1496,13 +1836,20 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       this.exo.balls.forEach((b, j) => {
         near = Math.min(near, cam.position.distanceTo(this.exo.rel(j)) - b.R);
       });
-    } else if (!alien) for (const b of sp.bodies.values()) near = Math.min(near, cam.position.distanceTo(b.pos) - b.R * 1.001);
+    } else if (!alien)
+      for (const b of sp.bodies.values()) {
+        const land = this.grounds.get(b.def.id);
+        near = Math.min(
+          near,
+          land?.shown ? land.above(cam.position.clone().sub(b.pos)) : cam.position.distanceTo(b.pos) - b.R * 1.001,
+        );
+      }
     cam.near =
       g.mode === 'sky'
         ? 0.0004 * E
         : g.mode === 'follow'
           ? Math.max(0.0015, g.follow.d * 0.12) * E
-          : clamp(Math.min(near * 0.22, dist * 0.04), 0.00002, 30);
+          : clamp(Math.min(near * 0.22, dist * 0.04), this.grounds.get(worldOf(this.focus))?.shown ? 0.1 * METRE : 0.00002, 30);
     cam.setViewOffset(this.width, this.height, -this.off.x, -this.off.y, this.width, this.height);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
@@ -1533,17 +1880,24 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     const sun = sys ? this.exo.rel(-1) : sp.sun.value,
       dir = sun.clone().sub(e0).normalize();
     this.light.position.copy(sun);
-    const deep = this.focus !== 'earth' || far > 0.6;
-    this.hemi.color.setHex(deep ? 0x24324a : 0x3a4f78);
-    this.hemi.groundColor.setHex(deep ? 0x0a0d14 : 0x6f9fe6);
-    this.hemi.intensity = deep ? 0.5 : 0.8;
+    const deep = this.focus !== 'earth' || far > 0.6,
+      dusty = LANDERS.get(this.focus)?.on.dust,
+      lit = LANDERS.has(this.focus) ? (this.ground?.lit ?? 1) : 1;
+    this.light.color.setHex(dusty ? 0xffd9b0 : 0xfff3e2);
+    this.light.intensity = 4.4 * lit;
+    this.hemi.color.setHex(dusty ? 0x8a6a4a : deep ? 0x24324a : 0x3a4f78);
+    this.hemi.groundColor.setHex(dusty ? 0x5a3a22 : deep ? 0x0a0d14 : 0x6f9fe6);
+    this.hemi.intensity = (deep ? 0.5 : 0.8) * Math.max(lit, 0.12);
     if (this.solar.visible) g.update(ms, dt, now, dir, !this.blend, this.hemi, this.scene);
     const close = this.slide > 0.5 ? '' : shift < 0.5 ? from : this.focus,
       pxk = this.height / (2 * Math.tan((cam.fov * D2R) / 2));
     this.exo.update(cam.position, pxk, now, sys && this.slide < 0.5 ? this.ball(this.focus) : -1, sys ? fade : 0, this.px);
     if (this.solar.visible) {
-      sp.update(cam, this.height, dt, now, close, this.sky);
-      this.visits.update(ms, dt, this.px, cam.position, this.slide > 0.6 ? '' : shift < 0.5 ? from : this.focus, dist);
+      sp.update(cam, this.height, dt, now, worldOf(close), this.sky);
+      for (const land of this.grounds.values()) land.update(cam, this.focus, this.height * Math.min(this.px, 1.3), dt, now);
+      this.trail.update(cam.position, close ? this.visits.sel : '', ms, this.width, this.height);
+      this.visits.spots = this.trail.spots;
+      this.visits.update(ms, dt, this.px, cam.position, this.slide > 0.6 ? '' : worldOf(shift < 0.5 ? from : this.focus), dist);
     }
     st.update(dt, this.dly, 1.5, here, sp.showCon);
     // the Galaxy from outside, the other galaxies, and the middle of our own
@@ -1607,9 +1961,21 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
       this.sky.milkyGain = this.milky * (1 - smooth(2200, 9000, this.sunLy)) * (1 - this.won.near);
     }
   }
+  /** Keep the camera out of the hills by raising it. */
+  private stayUp(land: Ground, at: V3 | null): void {
+    if (!at) return;
+    const mid = this.absOf(land.world.id);
+    for (let i = 0; i < 3; i++) {
+      const v = this.eye().sub(mid),
+        low = Math.min(land.floor(v), this.dist * 0.5) - land.above(v);
+      if (low <= 0) return;
+      this.D.addScaledVector(v.normalize(), low / this.dist).normalize();
+    }
+  }
   /** One frame of a view that has been moved off its middle. */
   private stepPan(was: number, dt: number, now: number): void {
     const j = this.hop ?? this.fly;
+    if (this.fly?.rise) return;
     if (j) {
       const k = (now - j.t0) / j.ms;
       this.pan.copy(j.pan).multiplyScalar(1 - smooth(0, 0.6, k));
@@ -1879,7 +2245,12 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
   /** True when something nearer covers a point. */
   hides(p: V3, self: string): boolean {
     if (this.sysI >= GAL) return false;
-    if (!this.sysI) return this.solar.visible && this.space.hidden(this.camera.position, p, self);
+    if (!this.sysI)
+      return (
+        this.solar.visible &&
+        (this.space.hidden(this.camera.position, p, self) ||
+          (LANDERS.has(this.focus) && !!this.ground?.between(this.camera.position, p)))
+      );
     const o = this.camera.position,
       d = p.clone().sub(o),
       L = d.length();
@@ -1898,7 +2269,7 @@ void main(){vec3 s=clamp(texture2D(tDiffuse,u).rgb,0.,1.),v=texture2D(t,.5+(u-.5
     let best = '',
       bd = 1e9;
     for (const l of this.labels()) {
-      if (!l.id) continue;
+      if (!l.id || l.id.startsWith('trail:')) continue; // marks on the path of the page that is open
       const s = this.project(l.pos);
       if (!s || this.hides(l.pos, l.id)) continue;
       const d = Math.max(0, Math.hypot(s.x - x, s.y - y) - this.px2(l.id));

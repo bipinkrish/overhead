@@ -1,0 +1,7 @@
+The ground of Mars, made by scripts/build_ground.py. NASA does not endorse this site.
+
+height, relief, relief-4k   NASA/GSFC, Mars Orbiter Laser Altimeter (MOLA), https://pds-geosciences.wustl.edu/missions/mgs/megdr.html
+tone                        mean brightness of the two maps that NASA Mars Trek serves, https://trek.nasa.gov/mars/
+*/mid.webp                  MOLA and HRSC blended heights, NASA/GSFC, ESA/DLR/FU Berlin, USGS Astrogeology
+*/mid.jpg                   CTX camera, NASA/JPL-Caltech/MSSS, by way of Mars Trek; round Viking 2 partly THEMIS, NASA/JPL-Caltech/Arizona State University; round Pathfinder, Phoenix and Zhurong NASA/JPL/MSSS/The Murray Lab, https://murray-lab.caltech.edu/CTX/
+*/near, close               HiRISE height models and photographs, NASA/JPL-Caltech/University of Arizona; at Curiosity and Perseverance joined by USGS Astrogeology

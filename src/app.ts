@@ -13,6 +13,8 @@ import type { Wonders } from './wonders.ts';
 import type { Galaxies } from './galaxies.ts';
 import { SSTARS } from './hole.ts';
 import { unpack, type Viewpoint } from './viewpoint.ts';
+import { LANDERS, worldOf } from './landers.ts';
+import { ROUTES, dates, extent } from './routes.ts';
 import { MISSIONS, missionOf } from './missions.ts';
 import type { Visits } from './visits.ts';
 import { MOON_KM } from './paths.ts';
@@ -90,7 +92,9 @@ export const rateText = (r = state.rate) =>
 const range = () => [Date.now() - reach(), Date.now() + reach()];
 let lastReal = Date.now(),
   pace = 1,
-  glide: { off: number; t0: number; ms: number } | null = null;
+  glide: { off: number; t0: number; ms: number; to?: number } | null = null;
+/** Where the clock is heading while it glides. */
+const bound = () => glide?.to ?? Date.now();
 /** Bring the clock back to the present without a jump. */
 function comeBack(ms = 1100): void {
   const off = state.time - Date.now();
@@ -102,9 +106,11 @@ function comeBack(ms = 1100): void {
   glide = { off, t0: performance.now(), ms };
   if (Math.abs(off) > 4 * 60000) app.globe.away = true;
 }
+/** While a rover's years go by, the clock steps in whole days of its world, so the Sun stays where it is in the sky. */
+let stride: { from: number; at: number; day: number } | null = null;
 export function setTime(ms: number): void {
   const [a, b] = range();
-  glide = null;
+  glide = stride = null;
   watchEnd = 0;
   watched = false;
   app.globe.away = false;
@@ -114,11 +120,21 @@ export function setTime(ms: number): void {
   emit('time');
   saveSoon();
 }
+/** Set the clock, with the Sun and the stars moving across to where they will stand. */
+function glideTo(to: number, ms: number): void {
+  const off = state.time - to;
+  setTime(to);
+  if (app.cosmos.reduced) return;
+  state.time = to + off;
+  glide = { off, to, t0: performance.now(), ms };
+}
 /** Where a replay should stop, and whether the clock is away from now only because of one. */
 let watchEnd = 0,
   watched = false;
 export function goLive(): void {
+  stride = null;
   watchEnd = 0;
+  if (watched) queueMicrotask(() => emit('selection'));
   watched = false;
   state.live = true;
   state.playing = true;
@@ -160,11 +176,12 @@ function tickClock(): void {
   lastReal = n;
   if (glide) {
     const k = Math.min(1, (performance.now() - glide.t0) / glide.ms);
-    state.time = n + glide.off * (1 - ease(k));
+    state.time = bound() + glide.off * (1 - ease(k));
     if (k >= 1) {
       glide = null;
       app.globe.away = false;
       emit('time');
+      saveSoon();
     }
     return;
   }
@@ -176,13 +193,15 @@ function tickClock(): void {
   if (!state.playing) return;
   pace *= Math.exp(Math.log(state.rate / pace) * Math.min(1, d / 260));
   const [a, b] = range(),
-    t = state.time + d * pace;
-  state.time = Math.min(b, Math.max(a, t));
+    t = (stride?.at ?? state.time) + d * pace;
+  state.time = Math.min(b, Math.max(a, stride ? stride.from + Math.floor((t - stride.from) / stride.day) * stride.day : t));
+  if (stride) stride.at = t;
   if (t >= b || t <= a) {
     state.playing = false;
     emit('time');
   }
-  if (watchEnd && state.time >= watchEnd) {
+  if (watchEnd && t >= watchEnd) {
+    stride = null;
     state.time = watchEnd;
     watchEnd = 0;
     state.playing = false;
@@ -387,7 +406,8 @@ function arrive(fly: boolean): void {
   if (far) show('earth', '');
   repace();
   target();
-  if (fly) {
+  // left where it was, a camera at another world would soon bring that world's page back
+  if (fly || far) {
     if (far && glide) {
       hush = performance.now() + glide.ms + 200;
       later(glide.ms, () => frame());
@@ -544,7 +564,7 @@ export function select(i: number, follow = false): void {
   if (i < 0 && g.mode === 'follow') c.setMode('orbit');
   if (i < 0) repace();
   else {
-    if (glide) state.time = Date.now();
+    if (glide) state.time = bound();
     track(state.time);
     if (follow) setFollow(true);
     else {
@@ -795,6 +815,8 @@ function show(view: 'earth' | 'deep' | 'stars' | 'galaxies', body: string): void
 }
 /** Follow the camera when a visitor zooms by hand: past a certain distance the page is about the Solar System, and back inside it is about satellites. */
 let hush = 0;
+/** Whether the page was last drawn for a view from beside a lander. */
+let wasDown = false;
 /** Do something in a while, counted in drawn frames' time, so a slow device never gets ahead of itself. */
 const due: { at: number; f: () => void }[] = [];
 const later = (ms: number, f: () => void) => void due.push({ at: performance.now() + ms, f });
@@ -843,8 +865,14 @@ function follow(): void {
     const j = c.focus[0] === 'x' && c.out < 0.5 ? +c.focus.slice(1) : -1;
     return show('stars', `s${c.sysI}${j >= 0 ? `:${j}` : ''}`);
   }
+  const down = LANDERS.has(c.focus);
+  if (down && state.body !== c.focus) return show('deep', c.focus);
+  if (down !== wasDown) {
+    wasDown = down;
+    emit('selection');
+  }
   const host = state.view === 'deep' && app.visits.host(state.body);
-  if (host && c.focus === host && c.out < 0.5 && (host !== 'earth' || c.distR > Math.min(RETURN, holdR))) return;
+  if (host && worldOf(c.focus) === host && c.out < 0.5 && (host !== 'earth' || c.distR > Math.min(RETURN, holdR))) return;
   const deep = c.focus !== 'earth' || c.distR > (state.view !== 'earth' ? RETURN : LEAVE);
   show(deep ? 'deep' : 'earth', deep && c.out < 0.5 && !c.adrift ? c.focus : '');
 }
@@ -1069,6 +1097,8 @@ export async function toPair(): Promise<void> {
 /** Asteroids going past, places on other worlds, craft circling them. */
 const ORBITED = new Set<string>(MISSIONS.filter((m) => m.k === 'orbit').map((m) => m.at));
 let holdR = 0;
+/** A day on Mars, in ms. */
+const SOL = 88775244;
 const tall = () => innerWidth < innerHeight;
 async function toVisit(id: string): Promise<void> {
   const v = app.visits,
@@ -1081,13 +1111,15 @@ async function toVisit(id: string): Promise<void> {
   }
   if (id === 'passes' || id.startsWith('near:')) await v.load().catch(lost('The asteroids'));
   const m = missionOf(id);
+  overPath = '';
   if (m?.trip) void v.loadTrips().catch(() => {});
+  if (m && ROUTES.has(id)) void c.trail.load(id);
   if (m || id.startsWith('sites:')) {
     void app.space.load();
     void v.loadOrbiters().catch(() => {});
   }
   show('deep', id);
-  if (glide) c.foresee(Date.now());
+  if (glide) c.foresee(bound());
   const f = v.face(tall());
   if (id === 'passes' || (id.startsWith('near:') && !f)) {
     const d = MOON_KM * (tall() ? 6.6 : 4.4) * U;
@@ -1106,12 +1138,59 @@ async function toVisit(id: string): Promise<void> {
     await v.loadOrbiters().catch(() => {});
     hush = 0;
     if (state.body !== id) return;
-    if (glide) c.foresee(Date.now());
+    if (glide) c.foresee(bound());
     const o = v.over(m);
     if (o) return c.toSite(m.at, o.dir, o.km * U);
   }
   c.toBody(m ? m.at : id.slice(6));
 }
+/** Down to the lander that the page is about, or back up over it from there or from its path. */
+export function toLander(): void {
+  const c = app.cosmos;
+  if (LANDERS.has(c.focus) || onPath()) return void toVisit(state.body);
+  c.toLander(state.body);
+  overPath = '';
+  emit('selection');
+}
+/** The mission whose whole path the camera was last sent to. */
+let overPath = '';
+export const onPath = () => overPath !== '' && overPath === state.body && !LANDERS.has(app.cosmos.focus);
+/** Up to where the whole path of the mission on the page is in view, by daylight. */
+export async function toPath(): Promise<void> {
+  const id = state.body,
+    r = await app.cosmos.trail.load(id);
+  if (state.body !== id) return;
+  if (!r) return toast('The path couldn’t load. Check your connection and try again.');
+  const e = extent(r),
+    on = missionOf(id)!.at,
+    t = app.cosmos.daylight(on, e.lat, e.lon, state.time);
+  app.visits.trip = false;
+  if (t !== state.time) {
+    glideTo(t, 3500);
+    watched = true;
+  }
+  overPath = id;
+  app.cosmos.toPath(id, on, e);
+  emit('selection');
+}
+/** Let the rover drive its whole way in about half a minute. */
+export function watchDrive(): void {
+  const r = app.cosmos.trail.routes.get(state.body),
+    t = r && dates(r);
+  if (!t) return;
+  const e = extent(r),
+    from = app.cosmos.daylight(missionOf(state.body)!.at, e.lat, e.lon, t[0]);
+  replay(from, from + Math.ceil((t[1] - from) / SOL) * SOL, 32000);
+  stride = { from, at: from, day: SOL };
+}
+/** The clock at the moment it touched down, so the Sun and the Earth stand where they stood, or back to now. */
+export function toTouchdown(): void {
+  if (watched) return goLive();
+  setTime(LANDERS.get(state.body)!.down);
+  watched = true;
+  emit('selection');
+}
+export const away = () => watched;
 /** Set the clock a little before, let it run fast, and stop a little after. */
 export function watch(): void {
   const v = app.visits,
@@ -1136,7 +1215,7 @@ export function replay(t0: number, t1: number, ms: number): void {
   emit('selection');
 }
 export const watching = () => watchEnd > 0;
-/** Follow a flight to the Moon from the Earth's side, from launch to arrival. */
+/** Follow a flight from launch to arrival, or an arrival into its first orbits. */
 export async function watchTrip(): Promise<void> {
   const v = app.visits,
     id = state.body;
@@ -1148,7 +1227,7 @@ export async function watchTrip(): Promise<void> {
   const d = f.km * (tall() ? 5.2 : 3.9) * U;
   holdR = 0.4 * (d / E);
   emit('selection');
-  app.cosmos.toView(f.dir, d);
+  app.cosmos.toView(f.dir, d, 0, v.stage(id));
   later(app.cosmos.reduced ? 0 : 1600, () => {
     if (state.body === id && v.trip) watch();
   });
@@ -1280,7 +1359,7 @@ export function standAsAsked(words: string): void {
   const wait = setInterval(() => {
     if (wanted || c.flying || glide || performance.now() < since || (state.follow && c.globe.mode !== 'follow')) return;
     clearInterval(wait);
-    const id = [...app.space.bodies.keys(), ...app.space.craft.map((k) => k.id)].find(
+    const id = [...app.space.bodies.keys(), ...LANDERS.keys(), ...app.space.craft.map((k) => k.id)].find(
       (k) => k.replace(/[^a-z0-9]/gi, '') === v.focus,
     );
     c.stand(v, c.sysI ? undefined : id);
@@ -1305,6 +1384,7 @@ export async function start(): Promise<void> {
   app.won = c.won;
   app.visits = c.visits;
   app.visits.onChange = () => emit('selection');
+  app.cosmos.trail.onChange = () => emit('selection');
   app.won.onChange = () => {
     void c.renderer.compileAsync(c.scene, c.camera).catch(() => {});
     emit('selection');
@@ -1497,7 +1577,7 @@ export function loop(now: number): void {
   if (c.distR > 20 || c.focus !== 'earth') void app.space.load();
   if (c.out > 0.6) void app.stars.load().catch(() => {});
   if (c.focus === 'earth' && c.distR > 30 && c.out < 0.5) void app.visits.load().catch(() => {});
-  if (ORBITED.has(c.focus) && c.out < 0.5) void app.visits.loadOrbiters().catch(() => {});
+  if (ORBITED.has(worldOf(c.focus)) && c.out < 0.5) void app.visits.loadOrbiters().catch(() => {});
   if (now - ui > 240) {
     ui = now;
     if (state.view === 'earth' && state.scope !== 'earth') {

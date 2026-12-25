@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { across, levelFor, piecesAt, slotOf, toneOf } from '../src/tiles.ts';
+import { Shelf, across, levelFor, piecesAt, slotOf, toneOf } from '../src/tiles.ts';
 
 const HAVE = 4096 / 360;
 
@@ -35,7 +35,7 @@ test('squares in view together never share a slot, not even across the date line
         step = 180 / across(z);
       for (let i = -9; i <= 9; i++) for (let j = -4; j <= 4; j++) spots.push([j * step, mid + i * step]);
       const list = piecesAt(z, spots, 999);
-      assert.equal(new Set(list.map(slotOf)).size, list.length, `level ${z} at ${mid}`);
+      assert.equal(new Set(list.map((p) => slotOf(p))).size, list.length, `level ${z} at ${mid}`);
     }
 });
 test('a square that slips between the sampled spots is still asked for', () => {
@@ -74,4 +74,14 @@ test('the tone brings one map to the other on land, and a shore takes it from in
   assert.ok(Math.abs(row(2) - 2) < 0.05, `${row(2)}`); // 188 is twice as much light as 137
   assert.ok(Math.abs(row(8) - row(2)) < 0.05, 'the shore');
   assert.ok(t.every((v) => v >= 0.5 && v <= 6));
+});
+test('pictures seen are kept up to a total size, and the one unused for longest goes first', () => {
+  const s = new Shelf<{ size: number }>(100);
+  s.put('a', { size: 40 });
+  s.put('b', { size: 40 });
+  s.get('a');
+  s.put('c', { size: 40 });
+  assert.deepEqual(['a', 'b', 'c'].map((k) => s.has(k)), [true, false, true]);
+  s.put('c', { size: 60 });
+  assert.deepEqual(['a', 'c'].map((k) => s.has(k)), [true, true]);
 });

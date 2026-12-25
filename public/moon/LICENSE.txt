@@ -1,0 +1,8 @@
+The ground of the Moon, made by scripts/build_ground.py. NASA does not endorse this site.
+
+height, relief, relief-4k   NASA/GSFC, Lunar Orbiter Laser Altimeter (LOLA), by way of the CGI Moon Kit, https://svs.gsfc.nasa.gov/4720
+tone                        mean brightness of the two maps that NASA Moon Trek serves, https://trek.nasa.gov/moon/
+*/near, close               LROC height models and photographs, NASA/GSFC/Arizona State University, https://www.lroc.asu.edu
+apollo-*/mid.webp           SLDEM2015, LOLA and Kaguya Terrain Camera teams, NASA and JAXA
+chandrayaan-3/mid.webp      LOLA polar height map, NASA/GSFC, https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/
+*/mid.jpg                   Kaguya Terrain Camera, JAXA/SELENE, by way of NASA Moon Trek; a gap near Chandrayaan-3 from the LROC wide camera

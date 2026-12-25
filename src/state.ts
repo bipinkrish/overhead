@@ -1,5 +1,7 @@
 /** App state, filters and the shareable address. */
 import { CONFIG } from './config.ts';
+import { landerOf } from './landers.ts';
+import { ROUTES } from './routes.ts';
 import { CONSTELLATIONS, ORBITS, PURPOSES, STATUS, type Sat } from './catalog.ts';
 
 export interface Filters {
@@ -68,11 +70,11 @@ export const state = {
 
 /** Whether the clock may leave the days for which satellites' orbits are known. */
 export const roams = () => state.view !== 'earth' || (state.scope === 'place' && FAR.has(state.tonight) && state.selected < 0);
-/** How far it may go. A birthday can be a long time ago. */
-export const reach = () =>
+/** How far it may go. A birthday can be a long time ago, and so are the landings on the Moon and Mars. */
+export const reach = (body = state.body) =>
   !roams()
     ? CONFIG.timeRangeMs
-    : state.view === 'earth' && state.tonight === 'birthday'
+    : (state.view === 'earth' && state.tonight === 'birthday') || (state.view === 'deep' && (landerOf(body) || ROUTES.has(body)))
       ? CONFIG.birthRangeMs
       : CONFIG.spaceRangeMs;
 
@@ -163,7 +165,11 @@ export function encode(norad: number | null, timed = !state.live): string {
   }
   // someone's date of birth is theirs to share
   if (timed && !(state.view === 'earth' && state.tonight === 'birthday'))
-    t.push('t' + Math.round(state.time / 60000).toString(36));
+  {
+    // minutes from the start of 1970, forward after t and back after u
+    const n = Math.round(state.time / 60000);
+    t.push((n < 0 ? 'u' : 't') + Math.abs(n).toString(36));
+  }
   return t.join('-');
 }
 /** `late` when it is about a moment too far from now to show. */
@@ -241,9 +247,10 @@ export function decode(hash: string): { norad: number | null; body: string; late
       case 'f':
         state.follow = true;
         break;
-      case 't': {
-        const t = parseInt(v, 36) * 60000;
-        late = !(Math.abs(t - Date.now()) < reach());
+      case 't':
+      case 'u': {
+        const t = parseInt(v, 36) * (k[0] === 'u' ? -60000 : 60000);
+        late = !(Math.abs(t - Date.now()) < reach(body));
         if (!late) {
           state.time = t;
           state.live = false;

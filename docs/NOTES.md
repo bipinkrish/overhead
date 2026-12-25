@@ -24,6 +24,8 @@ How Overhead works, what was checked, and where it falls short.
 | `src/embed.ts`, `framed.ts` | The map inside other websites, at `/embed/` |
 | `src/pages.ts` | Keeps such a page's address, title and text while its view is on show |
 | `scripts/refresh.mjs` | Fetches and checks the data that changes |
+| `scripts/build_paths.py` | Makes the paths of missions that have ended, once |
+| `src/sources.ts` | The source of every page, linked at its end, and shared with About |
 | `scripts/build-api.mjs` | Writes the open data API |
 | `public/` | What never changes: maps, models, pictures, borders, galaxies |
 | `live/` | What does. Git ignores it; it is served at the same addresses as `public/` |
@@ -130,11 +132,16 @@ Within `/api/v1/`, files and columns may be added but never renamed or removed. 
 - Satellite counts above 12 countries against a direct count of every satellite: identical.
 - The Earth's turning against the Sun's direction through a year: within 0.03 degrees.
 - Voyager 1 on the day it was one light-day away: agrees to about one part in 70 million.
+- The Sun's height at each of the six Apollo landings against NASA SP-4029: within 0.6 degrees. The table has the planned angle for Apollo 16, which landed almost six hours late.
 - Asteroid passes against JPL's table: within a minute or two and 0.2% of the distance.
 - 35 star orbits give the central black hole the same mass to within 3.5%. Its shadow has the right size to better than 1%.
 
 ## Limits
 
+- **The Moon's ground** is measured everywhere, but not equally well. The whole Moon has heights every 1.9 km and pictures of 20 to 100 m. Within 30 km of an Apollo lander or Chandrayaan-3's the heights are 60 m apart, and within 1 km 2 to 5 m, with photographs of half a metre (1.2 m at Apollo 17, 1 m at Chandrayaan-3, taken before it landed). Detail finer than that is made up soil, only seen near a lander. Hills don't throw shadows; landers do.
+- **The ground of Mars** is made the same way. The whole planet has heights every 3.7 km and pictures of 230 and 100 m; the finer one is a heat camera's by day, so warm ground looks bright in it. Within 30 km of the ten landers and rovers shown on the ground the heights are 200 m apart, and within 1 km 1 m, with photographs of 60 cm. Heights count from the Martian "sea level" and are drawn on a ball, so the planet's bulge is left out. The close heights were moved up or down by a few metres to meet the wide ones. Near the ground the light and dark are the photographs', but the colour of the soil, the sky and the haze are matched by eye. Rovers stand where they landed, turned an arbitrary way. The sides of the Viking 2 picture, which the sharper camera didn't cover, come from the heat camera.
+- **Our own models.** NASA has no free model of Vikram, Pathfinder, Phoenix or Zhurong and its platform, so these are plain ones built from published sizes and photographs. Phoenix and Zhurong's platform stand where the photograph from orbit shows them. Pathfinder can't be told from the boulders there, so it stands 860 m and 1 km from the Twin Peaks, the distances NASA gives, good to about 100 m.
+- **Paths on the ground** cover 14 missions. Perseverance, Ingenuity, Curiosity, Spirit, Opportunity, Zhurong and Pragyan have dates, so their marks move with the clock; between two noted stops a mark moves at an even speed. The Apollo and Lunokhod paths have no dates. Lunokhod 1 and 2 were traced from printed maps, and where a rover crossed its own tracks the trace has one line, so both come out shorter than the 9.9 and 39 km that were driven. Lunokhod 2 lies within about 30 m of 13 published positions. Drives for Apollo 15 to 17 are the buggy's only. Pragyan's path is read off two printed maps that differ by up to 3 m; it comes to 98.5 m of the 101.4 m that ISRO gives. Its days are known, its hours are not, so each day's drive is spread over 12 of them. No coordinates have been published for Yutu and Yutu-2, and Sojourner's few metres have no known direction, so none of the three is drawn. The rover models stay where they landed.
 - **Old orbits drift.** A day-old orbit is typically off by 0.3 km, or 4.5 km for Starlink; after three days, 1.2 km and 22 km.
 - **Not tested:** a real phone or a slow laptop, a screen reader, the job running on GitHub, and requests to CelesTrak and NASA's planet archive, which could not be reached from the build machine. Look at the first run's log.
 - **Spacecraft** without a NASA model use a representative one and say so. All are drawn larger than life. Some countries don't publish where their craft are, so those are missing.

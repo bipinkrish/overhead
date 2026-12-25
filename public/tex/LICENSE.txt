@@ -1,8 +1,11 @@
 Maps of planets, moons and the sky, and where each came from. All were resized. Parts of a world that no spacecraft has seen are filled with a plain tone.
 
 Solar System Scope, https://www.solarsystemscope.com/textures/, CC BY 4.0
-  sun, mercury, venus_atmosphere, mars, jupiter, saturn, saturn-ring, uranus, neptune, moon,
+  sun, mercury, venus_atmosphere, mars, jupiter, saturn, saturn-ring, uranus, neptune,
   earth-day, earth-lights-8k, earth-clouds, earth-normal
+
+NASA, no copyright. Credit as given.
+  moon       NASA's Scientific Visualization Studio, CGI Moon Kit, https://svs.gsfc.nasa.gov/4720, from LRO's wide camera (NASA/GSFC/Arizona State University); darkened a little
 
 NASA, no copyright. Credit as given. The false colours of these maps were calmed towards what an eye would see.
   mimas, enceladus, tethys, dione, rhea, iapetus   NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute (PIA18437, PIA18435, PIA18439, PIA18434, PIA18438, PIA18436)

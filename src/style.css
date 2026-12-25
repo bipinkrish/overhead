@@ -976,6 +976,12 @@ h2 small {
   font-size: 13px;
   line-height: 1.45;
 }
+.from {
+  margin: 14px 0 26px;
+}
+.quiet:has(+ .from) {
+  margin-bottom: 0 !important;
+}
 .quiet a {
   color: var(--ink2);
   text-decoration-color: var(--line2);
@@ -1095,6 +1101,9 @@ a.btn {
   display: flex;
   gap: 8px;
   margin: 16px 0 14px;
+}
+.acts:has(> :nth-child(3)) {
+  flex-wrap: wrap;
 }
 .acts .btn {
   flex: 1 1 auto;

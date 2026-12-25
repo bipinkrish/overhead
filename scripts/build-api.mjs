@@ -226,10 +226,10 @@ export const DATASETS = [
     sources: [S.horizons],
     credit: 'Flight paths: NASA/JPL Horizons',
     licence: JPL,
-    about: `The paths really flown by Artemis I and II, Chandrayaan-2 and 3, SLIM, Danuri and CAPSTONE. ${BETWEEN}`,
+    about: `The paths really flown by Artemis I and II, Chandrayaan-2 and 3, SLIM, Danuri and CAPSTONE, and Mangalyaan’s arrival at Mars. ${BETWEEN}`,
     fields: { ...PATH, position: 'x, y, z in km, for each time', velocity: 'x, y, z in km/s, for each time' },
     make: (save) => {
-      tracks(save, 'moon-flights', json('deep/journeys.json').rows, () => 'Earth');
+      tracks(save, 'moon-flights', json('deep/journeys.json').rows, (r) => (r.round === 'mars' ? 'Mars' : 'Earth'));
       return null;
     },
   },

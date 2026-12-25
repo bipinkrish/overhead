@@ -1,2 +1,6 @@
 Spacecraft models: NASA 3D Resources, https://github.com/nasa/NASA-3D-Resources, free of copyright. Simplified for the web. NASA does not endorse this site.
 NASA image and media guidelines: https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+apollo-lander: Apollo Lunar Module, NASA 3D Resources, by way of science.nasa.gov, joined and simplified.
+perseverance, curiosity, insight, mer (Spirit and Opportunity), viking: NASA/JPL-Caltech, by way of science.nasa.gov and NASA 3D Resources, joined and simplified. Viking is scaled to its real size.
+vikram, pathfinder, phoenix, zhurong: made for this site by scripts/build_landers.mjs.

@@ -4,6 +4,7 @@
  */
 import { CONFIG } from './config.ts';
 import { GROUPS, buildSats, parseCsv, withNewest, type Sat } from './catalog.ts';
+import type { Route } from './routes.ts';
 import { decodeArcs, decodeTopo, type Country } from './geo.ts';
 
 export class DataError extends Error {
@@ -293,7 +294,11 @@ export interface Launch {
 }
 export const loadLaunches = once<{ generated: string; rows: Launch[] }>('./data/launches.json');
 export const loadOrbiters = once<{ generated: string; rows: ({ id: string } & Track)[] }>('./deep/orbiters.json');
-export const loadTrips = once<{ rows: ({ id: string } & Track)[] }>('./deep/journeys.json');
+/** A flight counted from the Earth, or from the world that it names. */
+export type Trip = { id: string; round?: string } & Track;
+export const loadTrips = once<{ rows: Trip[] }>('./deep/journeys.json');
+/** Where a mission's rover drove or its people walked. The copy of one still driving changes with every fetch. */
+export const loadRoute = (id: string) => once<Route>(`./paths/${id}.json`)();
 export const loadMoons = once<{
   moons: Record<string, { a: number; e: number; i: number; om: number; w: number; ma: number; ep: number }>;
 }>('./deep/moons.json');

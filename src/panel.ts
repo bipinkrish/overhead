@@ -53,6 +53,12 @@ import {
   watch,
   watching,
   watchTrip,
+  away,
+  toLander,
+  toTouchdown,
+  toPath,
+  watchDrive,
+  onPath,
 } from './app.ts';
 import { choices, keep } from './options.ts';
 import { SITE, showWords } from './pages.ts';
@@ -64,6 +70,8 @@ import { EDGE, KIND, OLDEST, type Site, type SiteKind } from './wonders.ts';
 import { RS_AU, RS_KM, SSTARS, sNow, yearOf } from './hole.ts';
 import type { Pass, Planet, System } from './data.ts';
 import { AU, J2000, days, moonAu } from './ephem.ts';
+import { LANDERS } from './landers.ts';
+import { ROUTES, dates, whereAt } from './routes.ts';
 import { CRAFT_AT, HOSTS, MISSIONS, missionOf, type Mission, type MissionKind } from './missions.ts';
 import { across, loose, moonWise, motion, near, title, width } from './paths.ts';
 import { compass, sunElevation } from './astro.ts';
@@ -77,8 +85,24 @@ import { CRAFT_MODEL } from './deep-meta.ts';
 import { layoutSheet, sheetTo } from './sheet.ts';
 import { DAYS, WATCH, ahead, cityCalendars, passEntries, sightings, type Sighting } from './sightings.ts';
 import { cloudWords, clouds, coverAt, type Clouds } from './clouds.ts';
-import { choose, comparePage, gap, setPair } from './compare.ts';
+import { choose, comparePage, gap, pairNow, setPair } from './compare.ts';
 import { happening } from './happenings.ts';
+import {
+  PAGES,
+  S,
+  ofAsteroid,
+  ofCraft,
+  ofGalaxy,
+  ofMission,
+  ofMissions,
+  ofOrbit,
+  ofSatellite,
+  ofSite,
+  ofStar,
+  ofWorld,
+  sourceLine,
+  type Source,
+} from './sources.ts';
 import { startTour } from './tours.ts';
 import { BRIGHT, brightness, tonight, where, type Tonight } from './tonight.ts';
 import { TRAIN_DAYS, trains, watched, type Train } from './trains.ts';
@@ -102,13 +126,52 @@ export const swap = (html: string, key: string) => {
     void v.offsetWidth;
     v.classList.add('in');
   }
-  if (!aboutOpen()) showWords(v, viewNow());
+  if (!aboutOpen()) {
+    const foot = v.querySelector('.scroll .foot'),
+      at = foot ?? v.querySelector('.scroll') ?? v;
+    if (!v.querySelector('.from')) at.insertAdjacentHTML(foot ? 'beforebegin' : 'beforeend', fromLine(key));
+    showWords(v, viewNow());
+  }
   const s = v.querySelector('.scroll');
   if (s) s.scrollTop = sc;
   if (f && !kept) (v.querySelector(`[data-f="${CSS.escape(f)}"]`) as HTMLElement | null)?.focus();
   layoutSheet();
 };
 const P = (s: { purpose: number }) => PURPOSES[s.purpose];
+const fromLine = (key: string) => {
+  const line = sourceLine(sourcesOf(key));
+  return line && `<p class="quiet from">${line}</p>`;
+};
+/** Where the things on a page come from. `key` is the page's own, as given to `swap`. */
+function sourcesOf(key: string): Source[] {
+  const n = +/\d*$/.exec(key)![0];
+  if (key.startsWith('pair')) return pairNow().flatMap((t) => ('view' in t ? sourcesOfThing(t.body) : []));
+  if (key.startsWith('sat')) return ofSatellite(app.sats[n], !!NASA_MODELS[app.sats[n].id]);
+  if (key.startsWith('orb')) return ofOrbit(SSTARS[n].n);
+  if (key === 'error' || key.endsWith('load') || key === 'loading') return [];
+  const own = PAGES[key] ?? sourcesOfThing(state.body);
+  return choices().clouds && ['mainplace', 'trains', 'planets', 'meteors', 'dark'].includes(key) ? [...own, S.meteo] : own;
+}
+/** The sources of one world, craft, mission, star, galaxy or nebula, by its id. */
+function sourcesOfThing(id: string): Source[] {
+  if (id === 'hole' || id === 'mw') return PAGES[id];
+  const m = missionOf(id),
+    near = app.visits.passOf(id),
+    b = BODIES.find((x) => x.id === id),
+    c = app.space.craft.find((x) => x.id === id),
+    star = starOf(id),
+    n = +id.slice(1);
+  if (m) return ofMission(m, LANDERS.get(id)?.craft);
+  if (near) return ofAsteroid(near.id);
+  if (id.startsWith('sites:')) return ofMissions(id.slice(6));
+  if (b) return ofWorld(b);
+  if (c) return ofCraft(c, !!CRAFT_MODEL[id]);
+  if (star) return ofStar(app.stars.sysOf.get(star.i)?.n);
+  if (id[0] === 'c' && app.stars.figures[n]) return [S.figures, S.hyg];
+  if (id[0] === 'g' && app.gal.list[n]) return ofGalaxy(app.gal.list[n], !!app.gal.photos[app.gal.list[n].n]);
+  if (id[0] === 'w' && app.won.list[n]) return ofSite(app.won.list[n]);
+  return [];
+}
 
 // ---------- when ----------
 function when(): string {
@@ -294,6 +357,7 @@ function rows(): string {
     h += `<p class="quiet" style="margin:14px 0 24px">Above means the point on the ground directly under the satellite is inside the border.${state.country === 'IND' ? ' Geostationary satellites sit over the equator, so none is ever directly above India.' : ''}</p>`;
   else if (place)
     h += `<p class="quiet" style="margin:14px 0 24px">The ring on the globe shows how far away a satellite 550 km up can be and still be in range: ${num(footprint(550, state.minEl))} km.</p>`;
+  h += fromLine('main' + state.scope); // here, because these rows are drawn again every second
   if (innerWidth < 761) h += foot();
   return h;
 }
@@ -811,12 +875,70 @@ function visit(id: string): void {
   const m = missionOf(id)!,
     up = `${BODIES.find((x) => x.id === m.at)!.name} missions`,
     where = m.site ? coord(m.site[0], m.site[1]).replace(/(\d+\.\d)° /g, '$1° ') : '',
-    trip = v.trip;
+    trip = v.trip,
+    down = LANDERS.has(app.cosmos.focus),
+    route = app.cosmos.trail.routes.get(id),
+    along = onPath(),
+    button = (what: string, sign: string, text: string) =>
+      `<button class="btn" type="button" data-do="${what}" data-f="${what}">${sign && icon(sign)}${text}</button>`,
+    acts = [
+      along && route && dates(route) ? button('drive', 'play', watching() ? 'Start again' : 'Watch it drive') : '',
+      LANDERS.has(m.id) && !along ? (down ? button('orbit', 'back', 'Back up') : button('lander', 'down', 'Fly down to it')) : '',
+      down ? button('touchdown', '', away() ? 'Back to now' : 'When it landed') : '',
+      ROUTES.has(m.id) && !along ? button('path', 'path', 'See its path') : '',
+      along ? button('orbit', 'back', 'Back up') : '',
+    ]
+      .join('')
+      .replace('class="btn"', 'class="btn main"');
   swap(
-    `${back(`sites:${m.at}`, up)}<h1 class="name">${esc(m.n)}</h1><p class="sub">${esc(m.by)}. ${esc(m.line)}</p><div class="now" id="dnow">${visitNow(id)}</div>${m.trip ? `<div class="acts" style="margin-top:4px"><button class="btn main" type="button" data-do="fly" data-f="fly">${icon('play')}${trip ? 'Start again' : m.k === 'fly' ? 'Watch the flight' : 'Watch it fly there'}</button>${trip ? `<button class="btn" type="button" data-do="body" data-id="${m.id}" data-f="there">See it at the Moon</button>` : ''}</div>` : ''}
+    `${back(`sites:${m.at}`, up)}<h1 class="name">${esc(m.n)}</h1><p class="sub">${esc(m.by)}. ${esc(m.line)}</p><div class="now" id="dnow">${visitNow(id)}</div>${m.trip || acts ? `<div class="acts" style="margin-top:4px">${trip ? '' : acts}${m.trip && !down && !along ? `<button class="btn${acts && !trip ? '' : ' main'}" type="button" data-do="fly" data-f="fly">${icon('play')}${trip ? 'Start again' : m.k === 'fly' ? 'Watch the flight' : v.stage(m.id) === m.at ? 'Watch it arrive' : 'Watch it fly there'}</button>${trip && v.stage(m.id) !== m.at ? `<button class="btn" type="button" data-do="body" data-id="${m.id}" data-f="there">See it at the Moon</button>` : ''}` : ''}</div>` : ''}
   <div class="scroll"><p class="note" style="margin-top:12px">${esc(m.t)}</p><dl>${m.launch ? `<dt>Launched</dt><dd>${dateText(m.launch)}</dd>` : ''}<dt>${VERB[m.k]}</dt><dd>${dateText(m.when)}</dd>${where ? `<dt>Place</dt><dd>${m.about ? 'about ' : ''}${where}</dd>` : ''}</dl>${end(note2(m))}`,
-    `${id}${trip}${v.orbiters.size > 0}`,
+    `${id}${trip}${v.trips.size > 0}${v.orbiters.size > 0}${down}${along}${!!route}${watching()}${away()}`,
   );
+}
+/** The size of a dot in the closest photographs, where it isn’t the usual one. */
+const DOT: Record<string, string> = { 'apollo-17': '1.2 metres', 'chandrayaan-3': 'a metre', zhurong: 'half a metre' };
+const UNDATED = 'The map has no dates, so the drive can’t be played back.',
+  WALKS = 'The lines are where the two astronauts walked, mapped by the Moon camera team at Arizona State University.',
+  BUGGY = 'The line is where they drove the Moon buggy, from Washington University’s Apollo notebook. Walks are not shown.',
+  MER = 'The path is NASA’s record of its stops, corrected against pictures from orbit. The last stops are where it still stands.';
+const OURS = 'a simple model of ours, built from published sizes and photographs.',
+  ROVER = 'The rover is NASA’s model, on the spot where it landed. It has since driven away, and which way it faced is not shown.',
+  /** What to know about each craft that stands on the ground. */
+  STANDS: Record<string, string> = {
+    'apollo-lander':
+      'The lander is NASA’s model, whole as on the day it landed. Its top half later carried the crew off. What is left of the real one was taken out of the photograph to make room.',
+    viking: 'The lander is NASA’s model, in colours of our choosing. The real one is still there, up to about 100 metres from this spot.',
+    insight: 'The lander is NASA’s model, with its arm out. It is still there, under dust, and was taken out of the photograph. The dark patch is where its engines swept the ground.',
+    mer: ROVER,
+    curiosity: ROVER,
+    perseverance: ROVER,
+    vikram: `The lander, with its rover Pragyan, is ${OURS} The photograph was taken before they landed. The ramp points south, the way Pragyan drove off.`,
+    pathfinder: `The lander, with its rover Sojourner, is ${OURS} Which way it faced is not shown. The spot is worked out from its distance to two hills, the Twin Peaks, and is good to about 100 metres.`,
+    phoenix: `The lander is ${OURS} It is still there, and was taken out of the photograph.`,
+    zhurong: `The landing platform and the rover are ${OURS.replace('a simple model', 'simple models')} They stand side by side, as in the portrait they sent home. The platform is still there, and was taken out of the photograph. The dark patch is where its engines swept the ground.`,
+  };
+/** Whose path it is, and what it leaves out. */
+const PATHS: Record<string, string> = {
+  'apollo-11': WALKS,
+  'apollo-12': WALKS,
+  'apollo-14': WALKS,
+  'apollo-15': BUGGY,
+  'apollo-16': BUGGY,
+  'apollo-17': BUGGY,
+  'luna-17': `The line is where Lunokhod 1 drove, traced from a map by Moscow State University of Geodesy and Cartography. ${UNDATED}`,
+  'luna-21': `The line is where Lunokhod 2 drove, traced from a map by Moscow State University of Geodesy and Cartography, to within about 30 metres. ${UNDATED}`,
+  'chandrayaan-3':
+    'The path is where Pragyan drove, from maps by Philip Stooke and by ISRO, which differ by a few metres. The days are known but not the hours. Its last stop is where it still stands.',
+  spirit: MER,
+  opportunity: MER,
+  zhurong: 'The path is from the positions noted with the rover’s own photographs, moved so that it starts at the published landing place.',
+};
+function pathNote(m: Mission): string {
+  const r = app.cosmos.trail.routes.get(m.id);
+  if (!r) return '';
+  if (!r.made) return ` ${PATHS[m.id]}`;
+  return ` The path is NASA’s, up to ${dateText(new Date(dates(r)![1]).toISOString().slice(0, 10))}. New drives are added a few days after they happen.${r.km?.fly ? ' The blue line is where Ingenuity flew, at the height it reached.' : ''}`;
 }
 function note2(m: Mission): string {
   if (m.k === 'orbit') {
@@ -828,11 +950,15 @@ function note2(m: Mission): string {
   if (m.k === 'over')
     return m.id === 'capstone'
       ? 'Its published path has ended, so only its flight is shown.'
+      : m.id === 'mangalyaan'
+        ? 'NASA/JPL has its path only up to November 2022, so where it is now isn’t shown. You can watch it arrive and make its first laps.'
       : m.id === 'galileo-probe'
         ? 'Nothing is left to mark: Jupiter has no ground.'
         : 'Nobody publishes where it is now, so it isn’t drawn.';
   if (m.k === 'fly') return 'The path is NASA/JPL’s.';
-  return `${m.about ? 'The exact spot isn’t known. The mark is the best estimate. ' : ''}The mark is far bigger than the craft.${m.trip ? ' The path of its flight is NASA/JPL’s.' : ''}`;
+  const stands = LANDERS.get(app.cosmos.focus);
+  if (stands) return `The ground is NASA’s: heights measured from orbit, and photographs in which a dot is ${DOT[m.id] ?? (m.at === 'moon' ? 'half a metre' : '60 cm')}. Only the grain of the soil up close is filled in. ${STANDS[stands.craft.file]}${m.at === 'mars' ? ' The colours of the sky and the soil are matched by eye to photographs from the ground.' : ''}`;
+  return `${m.about ? 'The exact spot isn’t known. The mark is the best estimate. ' : ''}The mark is far bigger than the craft.${m.trip ? ' The path of its flight is NASA/JPL’s.' : ''}${pathNote(m)}`;
 }
 function visitNow(id: string): string {
   const v = app.visits,
@@ -853,9 +979,23 @@ function visitNow(id: string): string {
   }
   const s = missionOf(id);
   if (!s) return '';
+  const route = app.cosmos.trail.routes.get(id);
+  if (route?.km && !v.trip)
+    return (['drive', 'fly'] as const)
+      .map((how) => {
+        const at = route.km![how] && whereAt(route, how, state.time);
+        if (!at) return '';
+        const all = route.km![how]!,
+          short = all < 1,
+          t = how === 'fly' ? 'flown by Ingenuity' : 'driven';
+        return short ? cell(num(at.part * all * 1000), 'metres', t) : cell(num(at.part * all, 1), 'km', t);
+      })
+      .join('');
   if (v.trip) {
     const m = motion(v.trips.get(id), d);
     if (!m) return '';
+    if (v.stage(id) === s.at)
+      return cell(num(m.r - BODIES.find((x) => x.id === s.at)!.km), 'km', 'above the ground') + cell(num(m.v, 1), 'km/s', 'speed');
     const l = moonAu(state.time),
       r = Math.hypot(m.p[0] - l[0] * AU, m.p[1] - l[1] * AU, m.p[2] - l[2] * AU);
     return big(m.r, 'from the Earth') + big(r, 'from the Moon') + cell(num(m.v, 1), 'km/s', 'speed');
@@ -1556,6 +1696,17 @@ export function initPanel(): void {
         return watch();
       case 'fly':
         return void watchTrip();
+      case 'lander':
+      case 'orbit':
+        toLander();
+        return void (innerWidth < 761 && sheetTo('peek'));
+      case 'path':
+        return void toPath();
+      case 'drive':
+        watchDrive();
+        return void (innerWidth < 761 && sheetTo('peek'));
+      case 'touchdown':
+        return toTouchdown();
       case 'body':
         return void toDeep(d.id!);
     }

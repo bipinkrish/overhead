@@ -1,6 +1,6 @@
 /**
  * Missions to other worlds. Landing and impact places are NASA's (NSSDCA's table of spacecraft on the Moon; for Mars NSSDCA, HiRISE and the PDS notebooks); for Venus, Mercury and Titan they are the published ones.
- * A craft in orbit is drawn only while its published path covers the moment on the clock; `trip` marks those whose flight to the Moon can be watched.
+ * A craft in orbit is drawn only while its published path covers the moment on the clock; `trip` marks those whose flight can be watched.
  */
 export type Host = 'moon' | 'mars' | 'mercury' | 'venus' | 'jupiter' | 'saturn' | 'titan' | 'ceres' | 'sun';
 export type MissionKind = 'crew' | 'land' | 'crash' | 'orbit' | 'over' | 'fly';
@@ -573,7 +573,7 @@ export const MISSIONS: Mission[] = [
       'Perseverance',
       'United States',
       '2021-02-18',
-      18.4457,
+      18.4447,
       77.4508,
       'A rover collecting rock samples in Jezero crater, once a lake. It brought a small helicopter, Ingenuity.',
       'mars 2020 rover ingenuity jezero',
@@ -583,8 +583,8 @@ export const MISSIONS: Mission[] = [
       'Zhurong',
       'China',
       '2021-05-14',
-      25.1,
-      109.9,
+      25.066,
+      109.925,
       'China’s first Mars landing. The rover drove about 2 km in a year, then never woke from winter.',
       'tianwen-1 rover',
     ],
@@ -594,7 +594,7 @@ export const MISSIONS: Mission[] = [
       'United States',
       '2018-11-26',
       4.5024,
-      135.6234,
+      135.6235,
       'Listened to the inside of Mars for four years and felt more than 1,300 marsquakes.',
     ],
     [
@@ -613,9 +613,9 @@ export const MISSIONS: Mission[] = [
       'Opportunity',
       'United States',
       '2004-01-25',
-      -1.9462,
-      354.4734,
-      'Built for 90 days, it drove for over 14 years and 45 km, further than anything else on another world.',
+      -1.9481,
+      354.4745,
+      'Built for 90 days, it drove for over 14 years and 45 km, a record on another world until Perseverance passed it in October 2026.',
       'mer rover',
     ],
     [
@@ -623,8 +623,8 @@ export const MISSIONS: Mission[] = [
       'Spirit',
       'United States',
       '2004-01-04',
-      -14.5692,
-      175.4729,
+      -14.5684,
+      175.4726,
       'Opportunity’s twin. It worked for six years, until it stuck in sand.',
       'mer rover',
     ],
@@ -759,6 +759,7 @@ export const MISSIONS: Mission[] = [
     at: 'mars',
     when: '2014-09-24',
     launch: '2013-11-05',
+    trip: true,
     also: 'mars orbiter mission mom isro india',
     line: 'Silent, last known circling Mars',
     t: 'India’s first Mars mission got there at the first try. It was built for six months and worked for eight years. Contact was lost in 2022.',

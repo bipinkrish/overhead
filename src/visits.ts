@@ -3,13 +3,15 @@
  * Every path is a table of time, place and speed measured from the world in the middle, in kilometres on ecliptic axes.
  */
 import * as THREE from 'three';
-import { loadClose, loadOrbiters, loadTrips, type Pass, type Track } from './data.ts';
+import { loadClose, loadOrbiters, loadTrips, type Pass, type Track, type Trip } from './data.ts';
 import { dirOf } from './globe.ts';
 import { DAY, J2000, bodyAu, days } from './ephem.ts';
 import { along, motion, title, type N3 } from './paths.ts';
+import { LANDERS, WORLDS } from './landers.ts';
 import { HOSTS, MISSIONS, missionOf, type Mission } from './missions.ts';
 import { U, clamp, smooth } from './scales.ts';
 import type { Label, Space } from './space.ts';
+import type { Spot } from './trail.ts';
 
 const V = THREE.Vector3;
 type V3 = THREE.Vector3;
@@ -31,10 +33,12 @@ export class Visits {
   showPass = true;
   showSites = true;
   sel = '';
-  /** Watching a flight to the Moon, seen from the Earth. */ trip = false;
+  /** Watching a flight to the Moon, or an arrival at Mars. */ trip = false;
   onChange = () => {};
+  /** Marks along the path of the mission in view. */
+  spots: Spot[] = [];
   readonly orbiters = new Map<string, Track>();
-  readonly trips = new Map<string, Track>();
+  readonly trips = new Map<string, Trip>();
   saved = '';
   private dots: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private line: THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -144,9 +148,13 @@ export class Visits {
         ? body.slice(6)
         : missionOf(body)
           ? this.trip
-            ? 'earth'
+            ? this.stage(body)
             : missionOf(body)!.at
           : '';
+  }
+  /** The world that a flight is counted from. */
+  stage(id: string): string {
+    return this.trips.get(id)?.round ?? 'earth';
   }
   choose(body: string): void {
     if (body !== this.sel) this.trip = false;
@@ -155,7 +163,7 @@ export class Visits {
   passOf(body: string): Pass | undefined {
     return body.startsWith('near:') ? this.list.find((p) => `near:${p.id}` === body) : undefined;
   }
-  /** The path being watched: an asteroid's, or a flight to the Moon. */
+  /** The path being watched: an asteroid's, or a flight. */
   get path(): { track: Track; mid: number } | null {
     const p = this.passOf(this.sel),
       t = this.trip ? this.trips.get(this.sel) : undefined;
@@ -182,7 +190,8 @@ export class Visits {
     const r = turn(a),
       v = turn(b).sub(r),
       n = new V().crossVectors(r, v),
-      e = bodyAu('Earth', J2000 + at * DAY);
+      host = this.trip ? this.stage(this.sel) : 'earth',
+      e = bodyAu(this.space.bodies.get(host)!.def.ae ?? 'Earth', J2000 + at * DAY);
     if (this.trip) {
       n.set(0, 0, 0);
       const p = new V(),
@@ -248,7 +257,15 @@ export class Visits {
   }
   private ms = 0;
   private spot(m: Mission, o = new V()): V3 {
-    return this.space.onBody(m.at, dirOf(m.site![0], m.site![1], o));
+    const p = this.space.onBody(m.at, dirOf(m.site![0], m.site![1], o)),
+      l = LANDERS.get(m.id),
+      c = this.space.bodies.get(m.at)!.pos;
+    return l
+      ? p
+          .sub(c)
+          .setLength(((l.on.m + l.ground) * U) / 1000)
+          .add(c)
+      : p;
   }
   /** The spot on the ground under a craft: latitude and longitude. */
   under(at: string, p: N3): { lat: number; lon: number } {
@@ -263,7 +280,8 @@ export class Visits {
       k = 1 - Math.exp(-dt * 6),
       km = dist / U,
       host = HOSTS.has(focus) ? focus : '',
-      R = host ? sp.size(host) : 1;
+      R = host ? sp.size(host) : 1,
+      high = WORLDS.has(host) ? smooth(25, 90, (cam.distanceTo(sp.rel(host)) - R) / U) : 1; // the marks make way for the ground itself
     this.a += ((this.showPass && focus === 'earth' ? smooth(2.2e5, 5e5, km) * (1 - smooth(3e7, 7e7, km)) : 0) - this.a) * k;
     this.b += ((this.showSites && host && !this.trip ? 1 - smooth(18, 34, dist / R) : 0) - this.b) * k;
     this.o += ((host && !this.trip ? 1 - smooth(90, 160, dist / R) : 0) - this.o) * k;
@@ -305,14 +323,14 @@ export class Visits {
     // landing places and craft in orbit
     if (this.b > 0.01 || this.o > 0.01)
       for (const m of MISSIONS) {
-        if (m.at !== host) continue;
         const on = m === chosen;
+        if (m.at !== host || (on && this.spots.length)) continue; // the marks on its path say more
         if (m.site) {
-          if (this.b < 0.01) continue;
+          if (this.b * high < 0.01) continue;
           const w = this.spot(m),
             n = w.clone().sub(sp.rel(host)).normalize(),
             c = n.dot(v.copy(cam).sub(w).normalize()),
-            f = smooth(0.06, 0.24, c) * this.b;
+            f = smooth(0.06, 0.24, c) * this.b * high;
           if (f < 0.02) continue;
           const crash = m.k === 'crash';
           dot(w, crash ? [0.62, 0.68, 0.8] : m.k === 'crew' ? [1.5, 1.5, 1.5] : BLUE, f, crash ? 2 : 1, crash ? 9 : 10);
@@ -337,6 +355,12 @@ export class Visits {
           if (!h) tags.push({ id: m.id, text: short(m), pos: w, cls: on ? 'big' : 'site', dy: on ? 9 : 0, rank: on ? 330 : 95 });
         }
       }
+    for (const { id, text, pos, kind } of this.spots) {
+      const start = kind === 'start';
+      dot(pos, start ? [0.9, 0.9, 0.9] : kind === 'air' ? BLUE : [1.5, 1.5, 1.5], 1, start ? 2 : 1, start ? 10 : 12);
+      if (kind === 'here') ring(pos);
+      tags.push({ id, text, pos, cls: start ? 'site' : 'big', dy: 9, rank: start ? 300 : kind === 'here' ? 330 : 320 });
+    }
     // the path of whatever is chosen
     const w = this.path,
       orb = !w && chosen?.k === 'orbit' && chosen.at === host ? this.orbiters.get(chosen.id) : undefined,
@@ -349,7 +373,7 @@ export class Visits {
       lp.setXYZ(shown, p.x, p.y, p.z);
       lt.setX(shown++, t);
     };
-    if (w && focus === 'earth') {
+    if (w && focus === (this.trip ? this.stage(this.sel) : 'earth')) {
       const t = w.track.pt,
         a = t[0],
         z = t[t.length - 1];
@@ -358,13 +382,13 @@ export class Visits {
         for (let i = 0; i < t.length - 1 && shown < N; i++)
           for (let j = 0; j < each; j++)
             put(
-              sp.beside('earth', along(w.track, t[i] + ((t[i + 1] - t[i]) * j) / each)!),
+              sp.beside(focus, along(w.track, t[i] + ((t[i + 1] - t[i]) * j) / each)!),
               t[i] + ((t[i + 1] - t[i]) * j) / each - w.mid,
             );
-        put(sp.beside('earth', along(w.track, z)!), z - w.mid);
+        put(sp.beside(focus, along(w.track, z)!), z - w.mid);
         const q = along(w.track, d);
         if (q) {
-          const e = sp.beside('earth', q);
+          const e = sp.beside(focus, q);
           dot(e, [1.1, 1.25, 1.7], 1.2, 0, 12);
           tags.push({ id: this.sel, text: chosen!.n, pos: e, cls: 'big', rank: 330 });
         }
@@ -379,8 +403,8 @@ export class Visits {
       U1.uK.value = this.trip ? 5 / (z - a) : 1.4;
       (U1.uCol.value as V3).set(...((this.trip ? [0.42, 0.68, 1.2] : [1.05, 0.74, 0.44]) as N3));
       U1.uLow.value = this.trip ? 0.3 : 0.24;
-      (U1.uMid.value as V3).copy(sp.bodies.get('earth')!.pos);
-      U1.uClear.value = this.trip ? dist * 0.055 : 0; // laps close to the Earth pile up into a glare
+      (U1.uMid.value as V3).copy(sp.bodies.get(focus)!.pos);
+      U1.uClear.value = this.trip ? dist * 0.055 : 0; // laps close to a world pile up into a glare
     } else if (orb && this.o > 0.05) {
       const m = motion(orb, d);
       if (m) {

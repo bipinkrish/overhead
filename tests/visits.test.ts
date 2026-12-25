@@ -37,6 +37,7 @@ test('the Moon keeps the same face to us, nodding by up to eight degrees', () =>
 });
 test('flights to the Moon get there, and Artemis II goes as far as reported', () => {
   for (const r of read('journeys').rows) {
+    if (r.round) continue;
     let near = 1e9,
       far = 0;
     for (let t = r.pt[0]; t < r.pt[r.pt.length - 1]; t += 0.02) {
@@ -48,6 +49,21 @@ test('flights to the Moon get there, and Artemis II goes as far as reported', ()
     assert.ok(near < 16000, `${r.id} only came within ${near} km`);
     if (r.id === 'artemis-2') assert.ok(Math.abs(far - 6371 - 406771) < 60, `${far}`);
   }
+});
+test('Mangalyaan comes in from afar and goes round Mars as ISRO reported', () => {
+  const r = read('journeys').rows.find((x: { id: string }) => x.id === 'mangalyaan'),
+    up = (t: number) => Math.hypot(...along(r, t)!) - 3389.5,
+    from = r.pt[0] + 2; // caught by then
+  let low = 1e9,
+    high = 0;
+  for (let t = from; t < r.pt[r.pt.length - 1]; t += 0.002) {
+    low = Math.min(low, up(t));
+    high = Math.max(high, up(t));
+  }
+  assert.equal(r.round, 'mars');
+  assert.ok(up(r.pt[0]) > 70000);
+  // 421.7 km by 76,993.6 km
+  assert.ok(Math.abs(low - 422) < 25 && Math.abs(high - 76994) < 250, `${low} by ${high}`);
 });
 test('every mission has a world, a date and a place that make sense', () => {
   const ids = new Set<string>();

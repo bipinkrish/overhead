@@ -127,9 +127,8 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
       p.copy(l.dir).applyEuler(c.sky.group.rotation);
       if (sky && !see && p.dot(U) < 0.06) continue;
       p.multiplyScalar(c.away).add(cam);
-      if (!see && c.hides(p, '')) continue;
       const s = c.project(p);
-      if (s) out.push({ text: l.name, x: s.x, y: s.y, cls: 'con', rank: 10 - l.rank, dy: 0 });
+      if (s && (see || !c.hides(p, ''))) out.push({ text: l.name, x: s.x, y: s.y, cls: 'con', rank: 10 - l.rank, dy: 0 });
     }
   }
   // Held up as a window, there is room for these. Elsewhere they wait until you are out among the stars.

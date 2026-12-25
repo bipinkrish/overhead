@@ -1,0 +1,9 @@
+Where rovers, buggies and astronauts went, made by scripts/build_paths.py. NASA does not endorse this site.
+
+apollo-11, apollo-12, apollo-14   LROC, NASA/GSFC/Arizona State University, https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_APOLLO_11
+apollo-15, apollo-16, apollo-17   Apollo Analyst's Notebook, PDS Geosciences Node, Washington University in St. Louis, https://an.rsl.wustl.edu/apollo/data/userguide/map.htm
+spirit, opportunity               MER Analyst's Notebook, PDS Geosciences Node, Washington University in St. Louis, https://an.rsl.wustl.edu/mera/AN/pages/mer/mer_traverse.htm
+luna-17                           traced from the Lunokhod-1 traverse map, Moscow State University of Geodesy and Cartography (MIIGAiK), https://asc-planetarynames-data.s3.us-west-2.amazonaws.com/Lunar/Lunokhod-1_traverse_map_Luna_17.pdf
+luna-21                           traced from Karachevtseva et al. 2017, Icarus 283, 104, https://doi.org/10.1016/j.icarus.2016.05.021
+chandrayaan-3                     read off figures 2 and 3 of P. Stooke, LPSC 2025, abstract 1025, https://www.hou.usra.edu/meetings/lpsc2025/pdf/1025.pdf, with three points from Iyer et al. 2025, Current Science 128, 558, https://www.currentscience.ac.in/Volumes/128/06/0558.pdf
+zhurong                           azmth.space, CC BY 4.0, https://azmth.space/mars/data, moved to start at the published landing place

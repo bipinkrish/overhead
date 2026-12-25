@@ -93,7 +93,6 @@ export const BODIES: BodyDef[] = [
     year: '687 days',
     tilt: '25.2°',
     air: [0.86, 0.56, 0.4, 0.34],
-    flat: 0.0059,
   },
   {
     id: 'jupiter',

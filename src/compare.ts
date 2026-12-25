@@ -135,6 +135,8 @@ const DEFAULT: [Thing, Thing] = [
   { view: 'deep', body: 'jupiter' },
 ];
 let pair: [Thing, Thing] = DEFAULT;
+/** The two things on the page. */
+export const pairNow = () => pair;
 /** Take the pair that a link or a button named. Anything that can't be measured gives way to the one before. */
 export function setPair(p: [Thing | null, Thing | null]): void {
   pair = [p[0] ?? DEFAULT[0], p[1] ?? DEFAULT[1]];

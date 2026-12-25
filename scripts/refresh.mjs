@@ -14,6 +14,7 @@ import { run as orbits } from './fetch-orbits.mjs';
 import { run as newest } from './fetch-new.mjs';
 import { run as deep } from './fetch-deep.mjs';
 import { run as close } from './fetch-close.mjs';
+import { run as drives } from './fetch-drives.mjs';
 import { run as launches } from './fetch-launches.mjs';
 import { run as planets } from './fetch-planets.mjs';
 
@@ -57,6 +58,14 @@ export const GROUPS = [
     files: ['deep/craft.json', 'deep/moons.json', 'deep/orbiters.json'],
     made: (d) => Date.parse(json(d, 'deep/orbiters.json').generated),
     fetch: (d, now) => deep({ dir: at(d, 'deep'), now }),
+  },
+  {
+    id: 'drives',
+    name: 'Drives of the Mars rovers, from NASA',
+    every: 20 * H,
+    files: ['paths/perseverance.json', 'paths/curiosity.json'],
+    made: (d) => Date.parse(json(d, 'paths/curiosity.json').made),
+    fetch: (d, now) => drives({ dir: at(d, 'paths'), now }),
   },
   {
     id: 'close',

@@ -6,115 +6,134 @@ import { SSTARS } from './hole.ts';
 import { install, installable } from './install.ts';
 import { draw, foldRow, swap } from './panel.ts';
 import { phone, sheetTo } from './sheet.ts';
-
-const a = (url: string, text: string) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
+import { PATH_FROM, S, TURNS, link } from './sources.ts';
 
 /** Each line is a name and what it gave. The full list, with every file's terms, is in CREDITS.md. */
 const credits = (): [string, string][] => [
   [
-    a('https://earthdata.nasa.gov/gibs', 'NASA GIBS'),
+    link(S.gibs),
     ', Worldview: the daily picture of the Earth, from VIIRS on NOAA-20 and NOAA-21, and sharper land and clouds close up, from MODIS on Terra',
   ],
   [
-    a('https://images.nasa.gov', 'NASA Image and Video Library'),
+    link(S.nasaImages),
     ': Hubble, Webb, Spitzer and Chandra pictures of nebulae and supernovas, and the Planck map of the oldest light (ESA, NASA, JPL-Caltech). Each page names who made its picture',
   ],
   [
-    a('https://esahubble.org/images/heic2608a/', 'ESA/Hubble'),
+    link(['ESA/Hubble', 'https://esahubble.org/images/heic2608a/']),
     ': the close-up of the Trifid Nebula (NASA, ESA, STScI, J. DePasquale), CC BY 4.0',
   ],
   [
-    a('https://github.com/Stellarium/stellarium', 'Stellarium'),
+    link(S.stellarium),
     ': other nebula pictures, each credited with its licence on its own page, and sizes',
   ],
   [
-    a('https://ucc.ar', 'Unified Cluster Catalogue'),
+    link(S.ucc),
     ' and the ' +
-      a('https://www.atnf.csiro.au/research/pulsar/psrcat/', 'ATNF Pulsar Catalogue') +
+      link(S.atnf) +
       ': star clusters and pulsars, CC BY 4.0, by way of ' +
-      a('https://github.com/CelestiaProject/CelestiaContent', 'Celestia'),
+      link(S.celestia),
   ],
   [
-    a('https://data.desi.lbl.gov/doc/releases/dr1/', 'DESI Data Release 1'),
+    link(S.desi),
     ', CC BY 4.0: the far web, thinned out by ' +
-      a('https://github.com/pandakingpunc/cosmic-web-atlas', 'Cosmic Web Atlas') +
+      link(S.web) +
       '. This research used data obtained with the Dark Energy Spectroscopic Instrument (DESI)',
   ],
   [
-    a('https://celestrak.org', 'CelesTrak'),
+    link(S.celestrak),
     `, Dr T.S. Kelso: orbits and satellite catalogue${app.via ? `, by way of ${esc(app.via)}` : ''}`,
   ],
-  [a('https://thespacedevs.com/llapi', 'Launch Library 2'), ' by The Space Devs: rocket launches'],
-  [a('https://www.swpc.noaa.gov', 'NOAA Space Weather Prediction Center'), ': aurora and storm forecasts'],
-  [a('https://open-meteo.com', 'Open-Meteo'), ', CC BY 4.0: cloud forecasts'],
+  [link(S.launches), ' by The Space Devs: rocket launches'],
+  [link(['NOAA Space Weather Prediction Center', 'https://www.swpc.noaa.gov']), ': aurora and storm forecasts'],
+  [link(S.meteo), ', CC BY 4.0: cloud forecasts'],
   [
-    a('https://globeatnight.org', 'Globe at Night'),
+    link(S.globe),
     ', NSF NOIRLab, CC BY 4.0: measurements of the night sky, which the map of its glow is fitted to',
   ],
-  [a('https://www.imo.net', 'International Meteor Organization'), ': when meteor showers peak, and how strong they are'],
-  [a('https://api.starlink.com/public-files/ephemerides/MANIFEST.txt', 'SpaceX'), ': paths of the newest Starlink satellites'],
+  [link(S.imo), ': when meteor showers peak, and how strong they are'],
+  [link(S.spacex), ': paths of the newest Starlink satellites'],
   [
-    a('https://visibleearth.nasa.gov/collection/1484/blue-marble', 'NASA Blue Marble'),
-    ' and ' + a('https://earthobservatory.nasa.gov/features/NightLights', 'Black Marble') + ': Earth by day and night',
+    link(['NASA Blue Marble', 'https://visibleearth.nasa.gov/collection/1484/blue-marble']),
+    ' and ' + link(S.black) + ': Earth by day and night',
   ],
   [
-    a('https://www.ncei.noaa.gov/products/world-magnetic-model', 'World Magnetic Model 2025'),
+    link(['World Magnetic Model 2025', 'https://www.ncei.noaa.gov/products/world-magnetic-model']),
     ', NOAA NCEI and the British Geological Survey: true north from a phone’s compass',
   ],
-  [a('https://www.naturalearthdata.com', 'Natural Earth'), ': borders, India point of view, and cities'],
+  [link(S.naturalEarth), ': borders, India point of view, and cities'],
   [
-    a('https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html', 'NASA NSSDCA'),
+    link(S.artifacts),
     ', HiRISE and the Planetary Data System, and ' +
-      a('https://en.wikipedia.org/wiki/List_of_landings_on_extraterrestrial_bodies', 'Wikipedia') +
+      link(S.landings, 'Wikipedia') +
       ': where missions landed',
   ],
   [
-    a('https://ssd.jpl.nasa.gov/horizons/', 'NASA/JPL Horizons'),
-    ', Small-Body Database and ' + a('https://cneos.jpl.nasa.gov/ca/', 'close-approach table') + ': spacecraft, moons, asteroids',
+    link(S.horizons),
+    ', Small-Body Database and ' + link(S.close, 'close-approach table') + ': spacecraft, moons, asteroids',
   ],
   [
-    a('https://github.com/nasa/NASA-3D-Resources', 'NASA 3D Resources'),
-    ': spacecraft models, simplified for the web. NASA does not endorse this site',
+    link(S.models),
+    ': spacecraft models, simplified for the web. NASA does not endorse this site. The models of Vikram, Pathfinder, Phoenix and Zhurong are our own',
   ],
   [
-    a('https://www.solarsystemscope.com/textures/', 'Solar System Scope'),
+    link(S.lroc),
+    ': the ground at the Apollo and Chandrayaan-3 landing places, its heights and photographs, from the Lunar Reconnaissance Orbiter',
+  ],
+  [
+    link(S.moon) +
+      ', LOLA and ' +
+      link(S.moonTrek),
+    ': the Moon’s colours and heights, and sharper pictures as you come near, with the Terrain Camera of JAXA’s Kaguya (JAXA/SELENE)',
+  ],
+  [
+    link(S.mars) +
+      ' and ' +
+      link(S.marsHeights),
+    ': the heights of Mars and pictures of it as you come near, from MOLA (NASA/GSFC), HRSC (ESA/DLR/FU Berlin), THEMIS (NASA/JPL-Caltech/ASU), CTX (NASA/JPL-Caltech/MSSS, partly by way of ' +
+      link(S.murray, 'the Murray Lab') +
+      ') and HiRISE (NASA/JPL-Caltech/University of Arizona)',
+  ],
+  [
+    'Paths on the ground',
+    `: ${link(PATH_FROM.perseverance, 'NASA’s maps')} for Perseverance, Ingenuity and Curiosity; Washington University for ${link(PATH_FROM.spirit, 'Spirit and Opportunity')} and ${link(PATH_FROM['apollo-17'], 'Apollo 15 to 17')}; ${link(PATH_FROM['apollo-11'], 'Arizona State University')} for Apollo 11, 12 and 14; Moscow State University of Geodesy and Cartography for ${link(PATH_FROM['luna-17'], 'Lunokhod 1')} and ${link(PATH_FROM['luna-21'], 'Lunokhod 2')}; ${link(PATH_FROM.zhurong, 'azmth.space')} for Zhurong, CC BY 4.0; ${link(PATH_FROM['chandrayaan-3'], 'Philip Stooke')} and ${link(TURNS, 'ISRO')} for Pragyan`,
+  ],
+  [
+    link(S.textures),
     ': Earth by day and night, clouds and planet maps, CC BY 4.0, resized',
   ],
   [
-    a('https://www.astronexus.com/hyg', 'HYG Database'),
+    link(S.hyg),
     ' v4.1, David Nash: star distances and names, CC BY-SA 4.0. The star files made from it carry the same licence',
   ],
   [
-    a('https://exoplanetarchive.ipac.caltech.edu/', 'NASA Exoplanet Archive'),
+    link(S.exo),
     ', operated by Caltech under contract with NASA: planets of other stars',
   ],
   [
-    a('https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue', 'Open Exoplanet Catalogue'),
+    link(S.oec),
     ': transit times and alternative names, MIT licence',
   ],
   [
-    a('https://github.com/mattiaverga/OpenNGC', 'OpenNGC'),
+    link(S.openngc),
     ', Mattia Verga: galaxy names, types, sizes and tilts, CC BY-SA 4.0. The galaxy file made from it carries the same licence',
   ],
   [
-    a('https://doi.org/10.1088/0067-0049/199/2/26', '2MASS Redshift Survey'),
+    link(S.redshifts),
     ', Huchra and others 2012, and ' +
-      a('https://doi.org/10.3847/1538-4357/ac94d8', 'Cosmicflows-4') +
+      link(S.flows) +
       ', Tully and others 2023: galaxy positions and distances',
   ],
   [
-    a('https://github.com/apace7/local_volume_database', 'Local Volume Database'),
+    link(S.lvdb),
     ', Andrew Pace: small nearby galaxies and globular clusters, CC0',
   ],
   [
     'Galaxy photographs',
-    `: ${[...new Set(Object.values(app.gal.photos).map((p) => `${esc(p[1])} (${p[2]})`))].join('; ') || 'named on each galaxy’s page'}. By way of ${a('https://stellarium.org', 'Stellarium')}, tilted back to face-on and reshaped in 3D`,
+    `: ${[...new Set(Object.values(app.gal.photos).map((p) => `${esc(p[1])} (${p[2]})`))].join('; ') || 'named on each galaxy’s page'}. By way of ${link(['Stellarium', 'https://stellarium.org'])}, tilted back to face-on and reshaped in 3D`,
   ],
   [
-    'Milky Way arms: Reid and others 2019. Black hole: ' +
-      a('https://doi.org/10.1051/0004-6361/202142465', 'GRAVITY Collaboration') +
-      ', Gillessen and others 2017',
-    ', and the Event Horizon Telescope Collaboration 2022',
+    'Milky Way arms: ' + link(S.reid) + '. Black hole: ' + link(S.gravity) + ', ' + link(S.gillessen),
+    ` and ${link(S.eht)} 2022`,
   ],
   [
     'NASA’s Cassini, New Horizons, Voyager and Dawn teams',
@@ -128,9 +147,9 @@ const credits = (): [string, string][] => [
     'Stellarium',
     ': maps of Europa and Vesta (Oleg Pluton, CC BY 4.0) and Callisto (John van Vliet, CC BY-SA), sharpened with NASA’s',
   ],
-  [a('https://svs.gsfc.nasa.gov/4851', 'NASA SVS Deep Star Maps'), ' and the Yale Bright Star Catalogue: the sky'],
-  ['Constellation figures: d3-celestial, Olaf Frohn', ', BSD licence'],
-  ['satellite.js, three.js, Astronomy Engine', ', MIT licence'],
+  [link(S.skyMap), ' and the Yale Bright Star Catalogue: the sky'],
+  ['Constellation figures: ' + link(S.figures) + ', Olaf Frohn', ', BSD licence'],
+  ['satellite.js, three.js, ' + link(S.astronomy), ', MIT licence'],
   ['Anek by Ek Type', ', Open Font Licence'],
 ];
 
@@ -278,7 +297,7 @@ const PARTS: [heading: string, rows: [id: string, question: string, answer: () =
         'Can I use the data?',
         () =>
           p(
-            `Yes. ${a('./api/', 'Download it')} as CSV or JSON, with no key. Show each dataset’s credit and keep to its licence.`,
+            `Yes. ${link(['Download it', './api/'])} as CSV or JSON, with no key. Show each dataset’s credit and keep to its licence.`,
           ),
       ],
       [
@@ -321,7 +340,7 @@ export function aboutPage(): boolean {
     return false;
   }
   swap(
-    `<button class="back" type="button" data-about="" data-f="back">${icon('back')}Back</button><h1 class="name">About Overhead</h1><p class="sub">A live map of space, free, with no ads and no account. The code is on ${a('https://github.com/bipinkrish/overhead', 'GitHub')}.</p><div class="scroll">${
+    `<button class="back" type="button" data-about="" data-f="back">${icon('back')}Back</button><h1 class="name">About Overhead</h1><p class="sub">A live map of space, free, with no ads and no account. The code is on ${link(['GitHub', 'https://github.com/bipinkrish/overhead'])}.</p><div class="scroll">${
       installable()
         ? `<div class="acts"><button class="btn main" type="button" data-about="install" data-f="install">${icon('install')}Install as an app</button></div>`
         : ''
