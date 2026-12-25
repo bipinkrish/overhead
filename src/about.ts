@@ -188,7 +188,7 @@ const PARTS: [heading: string, rows: [id: string, question: string, answer: () =
         'What happens to my location?',
         () =>
           p(
-            'It stays on your device. Links and embed codes leave it out.',
+            'It stays on your device. Links and embed codes leave it out. Your last three searches are kept in this browser, and Clear in the search box removes them.',
             'The cloud forecast is the one exception. If you turn it on, your location goes to Open-Meteo, rounded to about 10 km.',
           ),
       ],

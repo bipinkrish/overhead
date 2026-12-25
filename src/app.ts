@@ -1019,6 +1019,9 @@ async function starBody(t: string): Promise<void> {
         : ([...st.names].find(([, e]) => p(e.n[0] ?? '') === v)?.[0] ?? -1);
   return i > 0 ? openStar(i, j) : toStars();
 }
+/** Open a star or a galaxy by the words that a link has for it. */
+export const openWords = (view: 'stars' | 'galaxies', words: string): Promise<void> =>
+  view === 'stars' ? starBody(words) : farBody(words);
 export async function toDeep(id = ''): Promise<void> {
   leaveSky();
   app.stars.figure = -1;

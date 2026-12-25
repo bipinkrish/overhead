@@ -3,13 +3,14 @@ import { KIND } from './wonders.ts';
 import { HOSTS, findMissions } from './missions.ts';
 import { title } from './paths.ts';
 import { $, esc, glyph, icon, num } from './dom.ts';
-import { linkWords, app, toast } from './app.ts';
+import { linkWords, app, openWords, toast } from './app.ts';
 import { BODIES } from './bodies.ts';
 import { ALSO, PURPOSES, type Sat } from './catalog.ts';
 import { giveBack } from './fold.ts';
 import { goalOf, openThing, type Thing } from './goal.ts';
 import { SITE } from './pages.ts';
-import { state } from './state.ts';
+import { forget, recents, remember, type Recent, type Where } from './recent.ts';
+import { starLink, state } from './state.ts';
 import { lyLong } from './panel.ts';
 
 let back: HTMLElement | null = null;
@@ -22,7 +23,8 @@ export const release = () => {
 };
 
 // ---------- search ----------
-type Hit = { h: string; to: Thing };
+/** `go` opens one that has no number yet, because its list may still be on the way. */
+type Hit = { h: string; to: Thing; go?: () => void };
 let hits: Hit[] = [],
   cur = 0,
   mode: 'all' | 'country' | 'city' = 'all',
@@ -42,8 +44,9 @@ export function openSearch(m: typeof mode = 'all', then?: (t: Thing) => void, ok
   hold();
   const s = $('search'),
     ph =
-      m === 'country' ? 'Choose a country' : m === 'city' ? 'Search for your city' : 'Satellite, country, planet, star or galaxy';
-  s.innerHTML = `<div class="box"><div style="position:relative"><input id="q" type="text" role="combobox" aria-expanded="true" aria-controls="hits" aria-autocomplete="list" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="${ph}" aria-label="${ph}"><button class="x" type="button" id="qx" aria-label="Close search" style="position:absolute;right:8px;top:7px;float:none">${icon('x')}</button></div><div id="hits" role="listbox" aria-label="Results"></div></div>`;
+      m === 'country' ? 'Choose a country' : m === 'city' ? 'Search for your city' : 'Satellite, country, planet, star or galaxy',
+    hint = m === 'all' ? 'Planet, star, city, satellite' : ph;
+  s.innerHTML = `<div class="box"><button class="back" type="button" id="qx">${icon('back')}Back</button><label class="ask-for">${icon('search')}<input id="q" type="text" role="combobox" aria-expanded="true" aria-controls="hits" aria-autocomplete="list" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="${hint}" aria-label="${ph}"></label><div id="hits" class="scroll" role="listbox" aria-label="Results"></div></div>`;
   s.hidden = false;
   const q = $<HTMLInputElement>('q');
   q.focus();
@@ -86,9 +89,16 @@ export function openSearch(m: typeof mode = 'all', then?: (t: Thing) => void, ok
   s.onkeydown = (e) => {
     if (e.key !== 'Tab') return;
     e.preventDefault();
-    (document.activeElement === q ? $('qx') : q).focus();
+    const stops = [q, $('forget'), $('qx')].filter(Boolean),
+      n = stops.length;
+    stops[(stops.indexOf(document.activeElement as HTMLElement) + (e.shiftKey ? n - 1 : 1)) % n].focus();
   };
   $('hits').addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('#forget')) {
+      forget();
+      find();
+      return q.focus();
+    }
     const b = (e.target as HTMLElement).closest('[data-i]') as HTMLElement | null;
     if (b) run(+b.dataset.i!);
   });
@@ -104,10 +114,53 @@ export function closeSearch(): void {
   release();
 }
 const run = (i: number) => {
-  const { to } = hits[i],
-    f = pick ?? openThing;
+  const { to, go } = hits[i],
+    f = pick ?? openThing,
+    b = $(`h${i}`),
+    words = (q: string) => b.querySelector(q)?.textContent?.trim() ?? '';
+  // its own name, without the other names that may follow it in the same line
+  remember({ name: b.querySelector('span')?.firstChild?.textContent?.trim() ?? '', note: words(':scope > em'), at: whereIs(to) });
   closeSearch();
-  f(to);
+  if (go) go();
+  else f(to);
+};
+function whereIs(t: Thing): Where {
+  if ('sat' in t) return { sat: app.sats[t.sat].id };
+  if ('land' in t || 'spot' in t) return t;
+  if (t.view === 'deep') return { deep: t.body };
+  // one that was opened from this list before still has its words for a number
+  if (t.view === 'stars') return { stars: t.body.startsWith('=') ? t.body.slice(1) : starLink.write(t.body) };
+  return { galaxies: t.body.startsWith('=') ? t.body.slice(1) : starLink.far(t.body) };
+}
+/** The last few, as far as they can be opened from here. */
+function lately(): Hit[] {
+  const hit = ({ name, note }: Recent, to: Thing, go?: () => void): Hit => ({
+    h: `<span>${esc(name)}</span><em>${esc(note)}</em>`,
+    to,
+    go,
+  });
+  return recents().flatMap((r) => {
+    const { at } = r;
+    if ('spot' in at) return hit(r, at);
+    if (mode === 'city') return [];
+    if ('land' in at) return hit(r, at);
+    if ('deep' in at) return hit(r, { view: 'deep', body: at.deep });
+    if ('sat' in at) {
+      const s = app.byId.get(at.sat);
+      return s && !app.dead[s.i] ? satHit(s) : [];
+    }
+    if (pick) return []; // whoever asked needs its number
+    const [view, words] = 'stars' in at ? (['stars', at.stars] as const) : (['galaxies', at.galaxies] as const);
+    return words ? hit(r, { view, body: `=${words}` }, () => void openWords(view, words)) : [];
+  });
+}
+/** A satellite, by the name people know if it has one. `by` is what was typed, in case that is its launch number. */
+const satHit = (s: Sat, by = ''): Hit => {
+  const known = ALSO[s.id]?.split(',')[0];
+  return {
+    h: `${glyph(s.purpose, PURPOSES[s.purpose].color)}<span>${esc(known ?? s.name)}</span><em>${known ? esc(s.name) : by && s.cospar.toLowerCase().includes(by) ? esc(s.cospar) : s.id}</em>`,
+    to: { sat: s.i },
+  };
 };
 function mark(i: number, scroll = true): void {
   cur = i;
@@ -124,28 +177,30 @@ function find(): void {
   const q = plain($<HTMLInputElement>('q').value.trim());
   hits = [];
   let html = '';
-  const sec = (t: string, all: Hit[]) => {
+  // a list of only cities or countries needs no heading, unless something else stands above it
+  const sec = (t: string, all: Hit[], titled = mode === 'all' || !!html) => {
     // whoever asked may want one place, not a page about several
     const list = pick ? all.filter((h) => fits(h.to)) : all;
     if (!list.length) return;
-    html += mode === 'all' ? `<h3>${t}</h3>` : '';
+    html += titled ? `<h3>${t}</h3>` : '';
     for (const h of list) {
       html += `<button class="hit" type="button" role="option" tabindex="-1" id="h${hits.length}" data-i="${hits.length}" aria-selected="false">${h.h}</button>`;
       hits.push(h);
     }
   };
-  const satHit = (s: Sat): Hit => ({
-      h: `${glyph(s.purpose, PURPOSES[s.purpose].color)}<span>${esc(s.name)}${ALSO[s.id] ? ` <em>${esc(ALSO[s.id])}</em>` : ''}</span><em>${s.id}, ${esc(s.cospar)}</em>`,
-      to: { sat: s.i },
-    }),
-    // the ones people look for by name come before everything else
-    famous =
-      mode === 'all' && q.length > 2
-        ? Object.keys(ALSO)
-            .map((id) => app.byId.get(+id))
-            .filter((s): s is Sat => !!s && !app.dead[s.i] && ` ${s.key}`.includes(` ${q}`))
-        : [];
-  sec('Well known', famous.map(satHit));
+  // the ones people look for by name come before everything else
+  const famous =
+    mode === 'all' && q.length > 2
+      ? Object.keys(ALSO)
+          .map((id) => app.byId.get(+id))
+          .filter((s): s is Sat => !!s && !app.dead[s.i] && ` ${s.key}`.includes(` ${q}`))
+      : [];
+  const last = q || mode === 'country' ? [] : lately();
+  sec('Recent<button id="forget" type="button">Clear</button>', last, true);
+  sec(
+    'Well known',
+    famous.map((s) => satHit(s)),
+  );
   const rank = (n: string) => (n.startsWith(q) ? 0 : n.includes(' ' + q) ? 1 : 2);
   if (mode !== 'city') {
     const c = app.countries
@@ -154,7 +209,7 @@ function find(): void {
       .slice(0, mode === 'country' ? 300 : q ? 4 : 0);
     sec(
       'Countries',
-      c.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em></em>`, to: { land: k.a3 } })),
+      c.map((k) => ({ h: `<span>${esc(k.name)}</span><em></em>`, to: { land: k.a3 } })),
     );
   }
   if (mode === 'all' && q) {
@@ -180,7 +235,7 @@ function find(): void {
       .slice(0, 5);
     sec(
       'Solar System',
-      b.map((k) => ({ h: `<i></i><span>${esc(k.name)}</span><em>${k.t}</em>`, to: { view: 'deep', body: k.id } })),
+      b.map((k) => ({ h: `<span>${esc(k.name)}</span><em>${k.t}</em>`, to: { view: 'deep', body: k.id } })),
     );
   }
   if (mode === 'all' && q.length > 1) {
@@ -204,27 +259,22 @@ function find(): void {
       );
     sec('Missions', [
       ...findMissions(q, plain, 9).map((m) => ({
-        h: `<i></i><span>${esc(m.n)}</span><em>${BODIES.find((b) => b.id === m.at)!.name}, ${m.when.slice(0, 4)}</em>`,
+        h: `<span>${esc(m.n)}</span><em>${BODIES.find((b) => b.id === m.at)!.name}, ${m.when.slice(0, 4)}</em>`,
         to: { view: 'deep', body: m.id } as const,
       })),
       ...(pick ? [] : lists)
         .filter((l) => l[2].some((k) => k.startsWith(q) || (q.length > 3 && k.includes(q))))
-        .map((l) => ({ h: `<i></i><span>${l[1]}</span><em>list</em>`, to: { view: 'deep', body: l[0] } as const })),
+        .map((l) => ({ h: `<span>${l[1]}</span><em>list</em>`, to: { view: 'deep', body: l[0] } as const })),
     ]);
     sec('Asteroids', [
       ...(any
-        ? [
-            {
-              h: '<i></i><span>Asteroids passing close to the Earth</span><em>list</em>',
-              to: { view: 'deep', body: 'passes' } as const,
-            },
-          ]
+        ? [{ h: '<span>Asteroids passing close to the Earth</span><em>list</em>', to: { view: 'deep', body: 'passes' } as const }]
         : []),
       ...v.list
         .filter((p) => plain(p.n).includes(q))
         .slice(0, 5)
         .map((p) => ({
-          h: `<i></i><span>${esc(title(p).name)}</span><em>${new Date(v.when(p)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</em>`,
+          h: `<span>${esc(title(p).name)}</span><em>${new Date(v.when(p)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</em>`,
           to: { view: 'deep', body: `near:${p.id}` } as const,
         })),
     ]);
@@ -238,11 +288,11 @@ function find(): void {
         .slice(0, 2);
     sec('Stars', [
       ...S.find(q, plain, 5).map((k) => ({
-        h: `<i></i><span>${esc(k.name)}${k.s && plain(k.name).indexOf(q) < 0 ? ` <em>${esc(k.sub)}</em>` : ''}</span><em>${k.s ? `${k.s.p.length} planet${k.s.p.length > 1 ? 's' : ''}, ` : ''}${num(S.ly(k.i), S.ly(k.i) < 100 ? 1 : 0)} ly</em>`,
+        h: `<span>${esc(k.name)}${k.s && plain(k.name).indexOf(q) < 0 ? ` <em>${esc(k.sub)}</em>` : ''}</span><em>${k.s ? `${k.s.p.length} planet${k.s.p.length > 1 ? 's' : ''}, ` : ''}${num(S.ly(k.i), S.ly(k.i) < 100 ? 1 : 0)} ly</em>`,
         to: { view: 'stars', body: `s${k.i}` } as const,
       })),
       ...f.map(({ x, j }) => ({
-        h: `<i></i><span>${esc(x.name)}</span><em>constellation</em>`,
+        h: `<span>${esc(x.name)}</span><em>constellation</em>`,
         to: { view: 'stars', body: `c${j}` } as const,
       })),
     ]);
@@ -267,12 +317,12 @@ function find(): void {
       },
     ].filter((x) => x.t.some((k) => k.startsWith(q) || (q.length > 3 && k.includes(q))));
     sec('Galaxies', [
-      ...own.map((x) => ({ h: `<i></i><span>${x.n}</span><em>${x.e}</em>`, to: { view: 'galaxies', body: x.body } as const })),
+      ...own.map((x) => ({ h: `<span>${x.n}</span><em>${x.e}</em>`, to: { view: 'galaxies', body: x.body } as const })),
       ...(app.gal.ready
         ? app.gal
             .find(q, plain, 5)
             .map((g) => ({
-              h: `<i></i><span>${esc(app.gal.name(g.i))}${app.gal.name(g.i) !== g.n ? ` <em>${esc(g.n)}</em>` : ''}</span><em>${lyLong(app.gal.ly(g.i), 'ly')}</em>`,
+              h: `<span>${esc(app.gal.name(g.i))}${app.gal.name(g.i) !== g.n ? ` <em>${esc(g.n)}</em>` : ''}</span><em>${lyLong(app.gal.ly(g.i), 'ly')}</em>`,
               to: { view: 'galaxies', body: `g${g.i}` } as const,
             }))
         : []),
@@ -284,7 +334,7 @@ function find(): void {
       app.won
         .find(q, plain, 6)
         .map((s) => ({
-          h: `<i></i><span>${esc(s.n)}${s.a ? ` <em>${esc(s.a)}</em>` : ''}</span><em>${esc(KIND[s.k].toLowerCase())}</em>`,
+          h: `<span>${esc(s.n)}${s.a ? ` <em>${esc(s.a)}</em>` : ''}</span><em>${esc(KIND[s.k].toLowerCase())}</em>`,
           to: { view: 'galaxies', body: `w${app.won.list.indexOf(s)}` },
         })),
     );
@@ -304,7 +354,7 @@ function find(): void {
     sec(
       'Cities',
       c.map((k) => ({
-        h: `<i></i><span>${esc(k[0])}</span><em>${esc([k[1] !== k[0] ? k[1] : '', k[2]].filter(Boolean).join(', '))}</em>`,
+        h: `<span>${esc(k[0])}</span><em>${esc([k[1] !== k[0] ? k[1] : '', k[2]].filter(Boolean).join(', '))}</em>`,
         to: { spot: { lat: k[3], lon: k[4], name: k[0] } },
       })),
     );
@@ -313,7 +363,7 @@ function find(): void {
     sec(
       'Easy to find',
       ['moon', 'venus', 'mars', 'jupiter', 'saturn'].map((id) => ({
-        h: `<i></i><span>${BODIES.find((k) => k.id === id)!.name}</span><em></em>`,
+        h: `<span>${BODIES.find((k) => k.id === id)!.name}</span><em></em>`,
         to: { view: 'deep', body: id },
       })),
     );
@@ -334,12 +384,17 @@ function find(): void {
     out.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length || a[1].id - b[1].id);
     const list = q
       ? out.slice(0, 30).map((o) => o[1])
-      : [25544, 20580, 48274, 39634, 40697].map((i) => app.byId.get(i)).filter((s): s is Sat => !!s);
-    sec(q ? `Satellites${out.length > 30 ? `, first 30 of ${num(out.length)}` : ''}` : 'Well known', list.map(satHit));
+      : [25544, 20580, 48274, 39634, 40697]
+          .map((i) => app.byId.get(i))
+          .filter((s): s is Sat => !!s && !last.some((h) => 'sat' in h.to && h.to.sat === s.i));
+    sec(
+      q ? `Satellites${out.length > 30 ? `, first 30 of ${num(out.length)}` : ''}` : 'Well known',
+      list.map((s) => satHit(s, q)),
+    );
   }
   $('hits').innerHTML =
     html ||
-    `<p class="note" style="padding:4px 14px 10px">${q ? `Nothing matches “${esc($<HTMLInputElement>('q').value.trim())}”. Try a name, a NORAD ID such as 25544, a star such as Sirius, or a galaxy such as Andromeda.` : 'Start typing.'}</p>`;
+    `<p class="note">${q ? `Nothing matches “${esc($<HTMLInputElement>('q').value.trim())}”. Try a name, a NORAD ID such as 25544, a star such as Sirius, or a galaxy such as Andromeda.` : 'Start typing.'}</p>`;
   mark(0);
 }
 

@@ -102,8 +102,9 @@ export function framed(html: string, f: Facts): string {
     <style>
       #play { position: fixed; inset: 0; z-index: 99; width: 100%; padding: 0; border: 0; cursor: pointer; background: #04070f; }
       #play img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-      #play span { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); padding: 11px 20px; border-radius: 24px; white-space: nowrap;
-        background: #fff; color: #0a1222; font: 500 16px/1.2 system-ui, sans-serif; }
+      #play span { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); padding: 11px 20px; border: 1px solid #e8eefa; border-radius: 7px; white-space: nowrap;
+        background: rgba(4, 7, 15, 0.7); color: #e8eefa; font: 400 16px/1.2 Anek, system-ui, sans-serif; transition: border-color 260ms, color 260ms; }
+      #play:hover span { border-color: #8fbcff; color: #8fbcff; }
     </style>
     <button id="play" type="button"><img alt="" /><span>Explore in 3D</span></button>
     <script type="module">
@@ -149,13 +150,20 @@ const gone = (site: string) => `<!doctype html>
     <title>Page not found | ${HOME}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>
-      body { margin: 0; min-height: 100vh; display: grid; place-content: center; text-align: center; background: #04070f; color: #fff; font: 18px/1.5 system-ui, sans-serif; }
-      a { color: #8fbcff; }
+      @font-face { font-family: Anek; src: url(${site}api/anek-latin.woff2) format('woff2'); font-weight: 100 800; font-display: swap; }
+      body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: start; background: #04070f; color: #e8eefa; font: 400 16px/1.5 Anek, system-ui, sans-serif; }
+      div { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+      svg { width: 26px; height: 26px; fill: none; stroke: #8fbcff; stroke-width: 2.4; stroke-linecap: round; }
+      circle { fill: #fff; stroke: none; }
+      h1 { margin: 26px 0 22px; font-size: 37px; font-weight: 250; line-height: 1.05; }
+      a { padding: 9px 16px; border: 1px solid #e8eefa; border-radius: 7px; color: inherit; text-decoration: none; }
+      a:hover { border-color: #8fbcff; color: #8fbcff; }
     </style>
   </head>
   <body>
+    <div><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 23a12 12 0 0 1 24 0"/><circle cx="21.5" cy="7.5" r="2.4"/></svg>Overhead</div>
     <h1>This page isn’t here</h1>
-    <p><a href="${site}">Open the live 3D map of space</a></p>
+    <a href="${site}">Open the live map of space</a>
   </body>
 </html>
 `;
