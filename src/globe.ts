@@ -12,7 +12,8 @@ import { CONFIG } from './config.ts';
 import { NASA_MODELS, PURPOSES, type Sat } from './catalog.ts';
 import { batch, generic, kindOf, nasa, type Kind } from './models.ts';
 import { E, clamp, smooth } from './scales.ts';
-import { airFrag, airVert, cloudFrag, earthFrag, earthVert, pointFrag, pointVert } from './shaders.ts';
+import { moonAt, sunAt } from './eclipses.ts';
+import { airFrag, airVert, auroraFrag, cloudFrag, earthFrag, earthVert, pointFrag, pointVert } from './shaders.ts';
 import { Tiles, across, levelFor, toneOf, type Piece } from './tiles.ts';
 import { hexLight } from './tone.ts';
 
@@ -70,6 +71,10 @@ export class Globe {
   readonly camera = new THREE.PerspectiveCamera(34, 1, 0.01, 400);
   readonly uSun = { value: new V(1, 0, 0) };
   readonly uC = { value: this.root.position };
+  /** The Moon and the Sun in the Earth's own axes and radii, for the Moon's shadow. */
+  private uMoon = { value: new THREE.Vector4() };
+  private uStar = { value: new V() };
+  private shadeAt = NaN;
   sats: Sat[] = [];
   mode: Mode = 'orbit';
   reduced = false;
@@ -84,6 +89,8 @@ export class Globe {
 
   private earth: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private clouds: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private aurora: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private shadowLine: Line2;
   private air: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private borders: THREE.LineSegments | null = null;
   private outline: LineSegments2;
@@ -188,6 +195,8 @@ export class Globe {
         uClouds: { value: 0 },
         tToday: { value: dark as THREE.Texture },
         uToday: { value: 0 },
+        uMoon: this.uMoon,
+        uStar: this.uStar,
       },
       geo = ellipsoid(224, 112);
     this.earth = new THREE.Mesh(
@@ -247,6 +256,20 @@ export class Globe {
       }),
     );
     this.air.renderOrder = 1;
+    this.aurora = new THREE.Mesh(
+      geo,
+      new THREE.ShaderMaterial({
+        vertexShader: earthVert,
+        fragmentShader: auroraFrag,
+        uniforms: { uSun: this.uSun, tChance: { value: dark }, uA: { value: 0 }, uT: { value: 0 } },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.aurora.scale.setScalar(1.017); // some 110 km up
+    this.aurora.renderOrder = 2;
+    this.aurora.visible = false;
     const lm = (color: THREE.ColorRepresentation, w: number, o: number, vc = true) =>
       new LineMaterial({
         color,
@@ -258,6 +281,8 @@ export class Globe {
         blending: THREE.AdditiveBlending,
       });
     this.orbit = new Line2(new LineGeometry(), lm(0xffffff, 1.7, 0.95));
+    this.shadowLine = new Line2(new LineGeometry(), lm(0xffb35c, 1.6, 0.7, false));
+    this.shadowLine.visible = false;
     this.trackPast = new Line2(new LineGeometry(), lm(0xffffff, 1.3, 0.8));
     this.trackNext = new Line2(new LineGeometry(), lm(0xffffff, 1.7, 0.9));
     this.outline = new LineSegments2(new LineSegmentsGeometry(), lm(0xffffff, 1.5, 0, false));
@@ -323,6 +348,8 @@ export class Globe {
       this.earth,
       this.clouds,
       this.air,
+      this.aurora,
+      this.shadowLine,
       this.outline,
       this.hoverLine,
       this.orbit,
@@ -652,6 +679,41 @@ export class Globe {
     this.outline.geometry.dispose();
     this.outline.geometry = lineOf(rings);
   }
+  /** The line along which an eclipse is seen best, or none. */
+  setShadowLine(points: [lat: number, lon: number][]): void {
+    const l = this.shadowLine;
+    l.visible = points.length > 1;
+    if (!l.visible) return;
+    l.geometry.dispose();
+    l.geometry = new LineGeometry().setPositions(points.flatMap(([a, o]) => world(ecef(a, o, 12)).toArray()));
+  }
+  /** Whether the northern and southern lights are drawn, once their picture is here. */
+  showAurora = false;
+  /** Their chance for each degree, as in aurora.ts. */
+  setAurora(chance: Uint8Array<ArrayBuffer>): void {
+    const t = new THREE.DataTexture(chance, 360, 181, THREE.RedFormat),
+      u = this.aurora.material.uniforms.tChance;
+    t.wrapS = THREE.RepeatWrapping;
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    if (this.hasAurora) (u.value as THREE.Texture).dispose();
+    this.hasAurora = true;
+    u.value = t;
+  }
+  hasAurora = false;
+  /** Tell the ground where the Moon is while its shadow may be on it. */
+  private shade(ms: number): void {
+    if (Math.abs(ms - this.shadeAt) < 900) return;
+    this.shadeAt = ms;
+    const m = moonAt(ms),
+      s = sunAt(ms),
+      apart = Math.acos((m[0] * s[0] + m[1] * s[1] + m[2] * s[2]) / Math.hypot(...m) / Math.hypot(...s));
+    this.uMoon.value.w = +(apart < 0.03); // no further apart than that can it touch the Earth
+    if (!this.uMoon.value.w) return;
+    const v = world(m, new V());
+    this.uMoon.value.set(v.x, v.y, v.z, 1);
+    world(s, this.uStar.value);
+  }
   setMarker(lat?: number, lon?: number): void {
     this.markerPos = lat === undefined ? null : [lat, lon!];
     this.marker.visible = !!this.markerPos;
@@ -844,6 +906,12 @@ export class Globe {
     L.va *= decay;
     L.ve *= decay;
     this.uSun.value.copy(sun);
+    this.shade(ms);
+    const au = this.aurora.material.uniforms;
+    // NOAA's picture is of the present, so it goes when the clock does
+    au.uA.value +=
+      ((this.showAurora && this.hasAurora && Math.abs(ms - Date.now()) < 36e5 ? 1 : 0) - au.uA.value) * (1 - Math.exp(-dt * 4));
+    au.uT.value = (now / 1000) % 6283;
     (u.uPole.value as THREE.Vector3).set(0, 1, 0).applyQuaternion(qe);
     u.uCloudRot.value = ((ms / 86400000) * 0.02) % 1;
     this.orbit.rotation.y = -(gmst(ms) - this.orbitGmst);
@@ -897,6 +965,7 @@ export class Globe {
     if (this.place) dirOf(this.place.lat, this.place.lon, gu.uUp.value).applyQuaternion(qe);
     const show = !(inSky && steady);
     this.earth.visible = this.air.visible = this.clouds.visible = show;
+    this.aurora.visible = show && au.uA.value > 0.01;
     if (this.markerPos) this.marker.visible = show && this.dist < 24;
     this.outline.visible = show && this.focus * closeUp > 0.02 && u.uPlace.value < 0.5 && this.hasOutline;
     this.clouds.material.uniforms.uThin.value = 1 - 0.55 * smooth(1.55, 1.12, cam.position.length());

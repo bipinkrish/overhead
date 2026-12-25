@@ -26,6 +26,22 @@ export const noFilters = (): Filters => ({
   hideStarlink: false,
 });
 
+/** Pages about what there is to see from the ground, by their letter in links. Most are about your own place. */
+export const PAGES = {
+  g: 'guide',
+  p: 'planets',
+  t: 'trains',
+  m: 'meteors',
+  e: 'eclipses',
+  s: 'seen',
+  b: 'birthday',
+  a: 'aurora',
+  l: 'launches',
+} as const;
+export type Page = (typeof PAGES)[keyof typeof PAGES];
+/** Those about other times, where the clock may go as far as it does in the Solar System. */
+const FAR = new Set<string>(['meteors', 'eclipses', 'birthday']);
+
 export type Place = { lat: number; lon: number; name: string };
 export const state = {
   view: 'earth' as 'earth' | 'deep' | 'stars' | 'galaxies',
@@ -33,7 +49,7 @@ export const state = {
   country: CONFIG.startCountry as string,
   place: null as Place | null,
   /** What there is to see from your place, on a view of its own. */
-  tonight: '' as '' | 'planets' | 'trains',
+  tonight: '' as '' | Page,
   range: CONFIG.nearbyKm,
   minEl: CONFIG.minElevation,
   tab: 0 as 0 | 1,
@@ -46,6 +62,16 @@ export const state = {
   rate: 1,
   time: Date.now(),
 };
+
+/** Whether the clock may leave the days for which satellites' orbits are known. */
+export const roams = () => state.view !== 'earth' || (state.scope === 'place' && FAR.has(state.tonight) && state.selected < 0);
+/** How far it may go. A birthday can be a long time ago. */
+export const reach = () =>
+  !roams()
+    ? CONFIG.timeRangeMs
+    : state.view === 'earth' && state.tonight === 'birthday'
+      ? CONFIG.birthRangeMs
+      : CONFIG.spaceRangeMs;
 
 /** One bit per facet. A satellite shows when every facet passes; a facet's own counts ignore that facet. */
 const FACETS = ['purpose', 'owner', 'orbit', 'constel', 'status', 'alt', 'year', 'star'] as const;
@@ -122,15 +148,19 @@ export function encode(norad: number | null, timed = !state.live): string {
     if (f.hideStarlink) t.push('x');
     if (norad) t.push('n' + norad);
     if (norad && state.follow) t.push('f');
-    if (state.scope === 'place' && !norad) t.push('m' + state.tonight.slice(0, 1)); // that it is about you, never where you are
+    if (state.scope === 'place' && !norad) t.push('m' + (Object.entries(PAGES).find(([, p]) => p === state.tonight)?.[0] ?? '')); // that it is about you, never where you are
   }
-  if (timed) t.push('t' + Math.round(state.time / 60000).toString(36));
+  // someone's date of birth is theirs to share
+  if (timed && !(state.view === 'earth' && state.tonight === 'birthday'))
+    t.push('t' + Math.round(state.time / 60000).toString(36));
   return t.join('-');
 }
-export function decode(hash: string): { norad: number | null; body: string } {
+/** `late` when it is about a moment too far from now to show. */
+export function decode(hash: string): { norad: number | null; body: string; late: boolean } {
   const f = noFilters();
   let norad: number | null = null,
-    body = '';
+    body = '',
+    late = false;
   for (const k of hash.replace(/^#/, '').split('-')) {
     const v = k.slice(1);
     if (k.startsWith('stars')) {
@@ -157,7 +187,7 @@ export function decode(hash: string): { norad: number | null; body: string } {
         break;
       case 'm':
         state.scope = 'place';
-        state.tonight = v === 'p' ? 'planets' : v === 't' ? 'trains' : '';
+        state.tonight = PAGES[v as keyof typeof PAGES] ?? '';
         break;
       case 'r':
         if (+v >= 0 && +v <= 2000) state.range = +v;
@@ -198,7 +228,8 @@ export function decode(hash: string): { norad: number | null; body: string } {
         break;
       case 't': {
         const t = parseInt(v, 36) * 60000;
-        if (Math.abs(t - Date.now()) < (state.view !== 'earth' ? CONFIG.spaceRangeMs : CONFIG.timeRangeMs)) {
+        late = !(Math.abs(t - Date.now()) < reach());
+        if (!late) {
           state.time = t;
           state.live = false;
           state.playing = false;
@@ -208,5 +239,5 @@ export function decode(hash: string): { norad: number | null; body: string } {
     }
   }
   state.filters = f;
-  return { norad, body };
+  return { norad, body, late };
 }

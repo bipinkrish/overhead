@@ -6,13 +6,15 @@
  * 2. `npm run cards -- <at>` makes its share picture, public/cards/<at>.jpg. Without one it uses the site's own.
  * 3. `npm test` checks the entry.
  */
-import { num, km, light } from '../src/dom.ts';
+import { esc, num, km, light } from '../src/dom.ts';
 import { BODIES } from '../src/bodies.ts';
 import { AU, bodyAu } from '../src/ephem.ts';
 import { MISSIONS, type Host, type MissionKind } from '../src/missions.ts';
 import { across } from '../src/paths.ts';
 import { BRIGHT, brightness, magnitude, season } from '../src/tonight.ts';
 import { trains } from '../src/trains.ts';
+import { eclipses, title } from '../src/eclipses.ts';
+import { showers } from '../src/meteors.ts';
 import type { Facts, Source } from './facts.ts';
 
 export interface Page {
@@ -134,6 +136,173 @@ export const PAGES: Page[] = [
         'Why is a planet sometimes missing?',
         'Every planet spends part of the year close to the Sun in our sky, and is then up only in daylight or twilight. Mercury never moves far from the Sun, so it shows for a few weeks at a time, low after sunset or before sunrise.',
       ],
+    ],
+  },
+  {
+    at: 'meteor-showers',
+    name: 'Meteor showers',
+    title: 'Next meteor shower: when and where to look',
+    description:
+      'When the next meteor shower peaks, how many you could count from where you are, how bright the Moon will be, and which way to look.',
+    view: 'mm',
+    card: `window.app.toMilkyWay()`,
+    first: (f) =>
+      `<p>Share your location or search for your city to see the best hours where you are. These are the peaks after ${f.day}.</p>${table(
+        ['Shower', 'Peak', 'An hour, at most'],
+        showers(f.now).map((c) => [c.s.name, day(c.peak, 'short'), String(c.s.most)]),
+      )}`,
+    more: [
+      [
+        'How do I watch a meteor shower?',
+        'Go somewhere dark, lie back and look at as much sky as you can. Give your eyes 20 minutes to get used to the dark, and leave your phone alone. You need no telescope.',
+      ],
+      [
+        'Why will I see fewer than the number says?',
+        'That number is for a perfect sky with the shower straight overhead. The Moon, street lights and a low radiant all take some away. The map allows for the Moon and the height, not for street lights.',
+      ],
+      [
+        'What are they?',
+        'Grains of dust that a comet or asteroid left along its path. The Earth runs through the same trail at the same time each year, and the grains burn up about 100 km above the ground.',
+      ],
+    ],
+  },
+  {
+    at: 'eclipses',
+    name: 'Eclipses',
+    title: 'Next eclipses: what you will see from home',
+    description:
+      'The next solar and lunar eclipses, how much of each you will see from your own place and when, with the Moon’s shadow crossing a 3D Earth.',
+    view: 'me',
+    card: `(window.app.aboveMe('eclipses'), window.app.app.cosmos.toGround(34, 8, 3.4, 600), (window.app.state.time = Date.UTC(2027, 7, 2, 9, 5)), (window.app.state.live = window.app.state.playing = false))`,
+    first: (f) =>
+      `<p>Share your location or search for your city to see how each one looks from there. These are the eclipses after ${f.day}.</p>${table(
+        ['Eclipse', 'Date'],
+        eclipses(f.now, 8).map((e) => [
+          title(e),
+          new Date(e.peak).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }),
+        ]),
+      )}`,
+    more: [
+      [
+        'Where is the total solar eclipse of 2 August 2027?',
+        'The dark path starts in the Atlantic and crosses southern Spain, Morocco, Algeria, Tunisia, Libya, Egypt, Saudi Arabia, Yemen and Somalia. Near Luxor in Egypt it stays dark for over six minutes.',
+      ],
+      [
+        'Is it safe to look?',
+        'Never look at the Sun without proper eclipse glasses, even when most of it is covered. Sunglasses are not enough. Only while the Sun is completely covered can you look without them. A lunar eclipse is always safe.',
+      ],
+      [
+        'What is an annular eclipse?',
+        'The Moon is a little further away than usual, so it looks too small to cover the whole Sun and leaves a bright ring. You need eclipse glasses the whole time.',
+      ],
+    ],
+  },
+  {
+    at: 'aurora',
+    name: 'Aurora forecast',
+    title: 'Aurora forecast: could you see it tonight?',
+    description:
+      'Where the northern and southern lights are right now on a live 3D globe, and whether you could see them from your place in the next few nights.',
+    view: 'ma',
+    // over the north where it is midnight
+    card: `window.app.app.cosmos.toGround(58, -((Date.now() / 240000) % 360), 2.5, 600)`,
+    first: () =>
+      '<p>The globe shows where NOAA expects aurora in the next half hour. Share your location or search for your city to see how strong a storm it would take there, and whether one is forecast.</p>',
+    more: [
+      [
+        'What does the storm strength mean?',
+        'It is the Kp index, from 0 for calm to 9 for the greatest storms. The higher it is, the further from the poles aurora can be seen. Around 5 it reaches Scotland and the northern United States.',
+      ],
+      [
+        'When should I look?',
+        'On a clear, dark night, best in the hours around midnight. Look towards the nearer pole, away from town lights. A phone’s night mode often shows colour that your eyes don’t.',
+      ],
+      [
+        'How sure is the forecast?',
+        'The next hour is fairly good. Beyond a day it is a guess, because it depends on when gas thrown out by the Sun arrives and how it hits.',
+      ],
+    ],
+  },
+  {
+    at: 'rocket-launches',
+    name: 'Rocket launches',
+    title: 'Next rocket launches on a live map',
+    description:
+      'The next rocket launches around the world: what flies, when and from where, on a 3D globe, with a reminder for your calendar.',
+    view: 'ml',
+    from: 'launches',
+    first: (f) => {
+      const l = f.launches().slice(0, 10);
+      return `<p>These come next after ${f.day}. Times change often.</p>${table(
+        ['Launch', 'Rocket', 'Date (UTC)'],
+        l.map((x) => [
+          esc(x.name),
+          esc(x.rocket),
+          x.sure === 'later' ? new Date(x.t).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) : day(x.t, 'short'),
+        ]),
+      )}`;
+    },
+    more: [
+      [
+        'Why do launch times keep changing?',
+        'Weather, technical checks and boats or aircraft in the way all put launches off, often in the last minutes. The list is renewed every six hours, so check the operator’s own page before you travel.',
+      ],
+      [
+        'What happens to the satellites afterwards?',
+        'They show up on the map once their orbits are published, usually within a day or two. New Starlink satellites fly in a line at first, and the map says when such a train crosses your sky.',
+      ],
+    ],
+  },
+  {
+    at: 'what-did-i-see',
+    name: 'What was that light?',
+    title: 'What was that light in the sky?',
+    description:
+      'Saw a strange light in the sky? Say when, which way and how it moved, and see which satellites, planets or meteors it may have been.',
+    view: 'ms',
+    from: 'orbits',
+    card: `window.app.select(window.app.app.byId.get(25544).i, true)`,
+    first: () =>
+      '<p>Give your place, the time, the direction and how the light behaved. The map works out which bright satellites, Starlink trains, planets and stars were there. It reaches back three days.</p>',
+    more: [
+      [
+        'What was the light that moved steadily and didn’t blink?',
+        'Most likely a satellite. It shines because sunlight still reaches it high up while the ground is dark. It takes a few minutes to cross the sky, and can fade out halfway when it enters the Earth’s shadow.',
+      ],
+      [
+        'What was the line of lights?',
+        'Probably a Starlink train: satellites released together that still fly one behind the other in the days after a launch.',
+      ],
+      [
+        'What was the bright light that didn’t move?',
+        'Usually Venus or Jupiter. Both outshine every star. A star or planet low down can flicker red and green, because its light passes through a lot of moving air.',
+      ],
+      [
+        'What if it blinked?',
+        'Blinking, or red and green lights, mean an aircraft or a drone. The map doesn’t know about those.',
+      ],
+    ],
+  },
+  {
+    at: 'birthday-sky',
+    name: 'The sky on your birthday',
+    title: 'The sky on the night you were born',
+    description:
+      'See the stars and planets as they stood over your birthplace on the night you were born, find your birthday star, and save the picture.',
+    view: 'mb',
+    card: `window.app.app.stars.load().then(() => window.app.openFigure(window.app.app.stars.figures.findIndex((f) => f.name === 'Orion')))`,
+    first: () =>
+      '<p>Pick a place, a date and an hour to see that sky: the planets that were up, the Moon’s phase, and a star whose light set out about when you were born.</p>',
+    more: [
+      [
+        'What is a birthday star?',
+        'A star about as many light-years away as you are years old. The light you see from it tonight left when you were born. It changes as you get older.',
+      ],
+      [
+        'How far back does it go?',
+        'About 119 years. The planets and the Moon are worked out for that exact moment. The stars hardly move in a lifetime.',
+      ],
+      ['Is my date of birth kept?', 'No. It stays on your device, and a link to the page leaves it out.'],
     ],
   },
   {

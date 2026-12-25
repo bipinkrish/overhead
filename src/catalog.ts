@@ -74,6 +74,13 @@ export const CONSTELLATIONS: [string, RegExp, string?][] = [
   ['Cartosat', /^CARTOSAT/, 'earth'],
 ];
 
+/** What people call them, where the catalogue says something else. */
+export const ALSO: Record<number, string> = {
+  25544: 'International Space Station',
+  48274: 'Tiangong, Chinese Space Station',
+  20580: 'Hubble Space Telescope',
+};
+
 export const STATUS: Record<string, string> = {
   '+': 'Operational',
   P: 'Partly operational',
@@ -248,7 +255,7 @@ export function buildSats(
       status: sc?.OPS_STATUS_CODE ?? '',
       type: sc?.OBJECT_TYPE ?? '',
       bright: bright.has(id),
-      key: `${r.OBJECT_NAME} ${id} ${r.OBJECT_ID}`.toLowerCase(),
+      key: `${r.OBJECT_NAME} ${id} ${r.OBJECT_ID} ${ALSO[id] ?? ''}`.toLowerCase(),
       docked: [],
     });
   }

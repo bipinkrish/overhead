@@ -35,15 +35,18 @@ import {
   start,
   toDeep,
   toEarth,
+  toPair,
   togglePlay,
   upFrom,
   watch,
   watchTrip,
   wholeSystem,
 } from './app.ts';
-import { openAbout } from './about.ts';
+import { aboutOpen, closeAbout, openAbout } from './about.ts';
 import { closeSearch, closeShare, openSearch, share } from './overlays.ts';
+import { initHappenings } from './happenings.ts';
 import { initPanel, tapGround, draw } from './panel.ts';
+import { handsOn, startTour, touring } from './tours.ts';
 import { initScale, initTime } from './timebar.ts';
 import { initSheet, layoutSheet, phone, sheetTo, showMap } from './sheet.ts';
 import { fold, initFold } from './fold.ts';
@@ -106,10 +109,10 @@ function tools(): void {
   $('tools').innerHTML =
     bar('t-opts', 'sliders', 'Options', undefined, ' aria-haspopup="dialog" aria-expanded="false"') +
     bar('t-share', 'share', 'Share', undefined, ' aria-haspopup="dialog" aria-expanded="false"') +
-    bar('t-about', 'info', 'About') +
+    bar('t-about', 'info', 'About', undefined, ' aria-expanded="false"') +
     '<hr id="n-line">' +
+    bar('n-see', 'tonight', 'What to see', 'What to see tonight and soon') +
     bar('n-me', 'pin', 'Above me', 'What’s above me') +
-    bar('n-iss', 'station', 'Space Station', 'Follow the Space Station') +
     bar('n-1', 'planet', 'Solar System') +
     `<button type="button" id="n-pov" aria-label="POV" title="Point your phone at the sky to see what is there">${icon('pov')}<span>POV</span></button>` +
     bar(
@@ -119,7 +122,7 @@ function tools(): void {
       'Install Overhead as an app',
       ` aria-haspopup="dialog" aria-expanded="false"${installable() ? '' : ' hidden'}`,
     ) +
-    bar('n-tonight', 'tonight', 'Planets tonight', 'Planets you can see tonight'); // on a phone, in the place Install leaves
+    bar('n-iss', 'station', 'Space Station', 'Follow the Space Station'); // only in the place Install leaves
   ways();
   initInstall(() => ($('n-install').hidden = !installable()));
   $('n-pov').onclick = () => {
@@ -133,7 +136,7 @@ function tools(): void {
   };
   for (const [id, go] of [
     ['n-me', () => aboveMe()],
-    ['n-tonight', () => aboveMe('planets')],
+    ['n-see', () => aboveMe('guide')],
     ['n-iss', toStation],
   ] as const)
     $(id).onclick = () => {
@@ -218,6 +221,7 @@ addEventListener('keydown', (e: KeyboardEvent) => {
     if (document.body.dataset.hud === 'off' && $('search').hidden) return hud(true);
     if (!$('search').hidden) return closeSearch();
     if (typing) return t.blur();
+    if (aboutOpen()) return closeAbout();
     if (state.view === 'galaxies') {
       if (state.body.startsWith('hole:')) void toHole(true);
       else if (state.body === 'hole') void toMilkyWay();
@@ -250,14 +254,14 @@ addEventListener('keydown', (e: KeyboardEvent) => {
     if (state.scope !== 'earth') setWhole();
     return;
   }
-  if (typing || e.metaKey || e.ctrlKey || e.altKey || !$('search').hidden || $<HTMLDialogElement>('about').open) return;
+  if (typing || e.metaKey || e.ctrlKey || e.altKey || !$('search').hidden) return;
   const press = t.closest('button,[role=slider],a,input');
   const turn: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] },
     v = turn[e.key],
     cam = app.cosmos;
   if (v && !press) {
     e.preventDefault();
-    return cam.nudge(v[0], v[1]);
+    return e.shiftKey ? cam.push(v[0], v[1]) : cam.nudge(v[0], v[1]);
   }
   if (e.key === ' ' && !press) {
     e.preventDefault();
@@ -462,13 +466,15 @@ on('view', () => {
 let chosen = '';
 on(['scope', 'selection', 'view'], () => {
   if (inPov()) return; // what was open before comes back afterwards
-  const what = onShow() ?? (state.scope === 'place' && state.view === 'earth' ? { spot: state.place } : null),
+  const what =
+      onShow() ?? (state.scope === 'place' && state.view === 'earth' ? { spot: state.place, page: state.tonight } : null),
     k = what ? JSON.stringify(what) : '';
   if (k === chosen) return;
   chosen = k;
-  if (k && phone()) sheetTo('half');
+  if (k && phone() && !touring()) sheetTo('half');
 });
 initPanel();
+initHappenings();
 if (EMBED) initFramed();
 $('brand').onclick = () => {
   if (app.globe.mode === 'sky') lookUp(false);
@@ -480,6 +486,7 @@ $('brand').onclick = () => {
 const boot = start();
 if (!EMBED) recall();
 app.cosmos.onTap = tap;
+app.cosmos.onHand = handsOn;
 app.cosmos.onHover = hover;
 layoutSheet();
 resize();
@@ -527,6 +534,9 @@ if (import.meta.env.DEV || location.search.includes('debug')) {
     setSatellites,
     wholeSystem,
     lookUp,
+    aboveMe,
+    toPair,
+    startTour,
     goLive,
     frame,
     watch,

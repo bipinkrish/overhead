@@ -1,9 +1,11 @@
-/** The About panel: what is real, what isn't, the keys, and whose data and pictures these are. */
-import { app } from './app.ts';
+/** About, as a page of the panel: what is real, what isn't, the keys, and whose data and pictures these are. */
+import { app, viewNow } from './app.ts';
 import { $, esc, icon, num, span } from './dom.ts';
+import { giveBack } from './fold.ts';
 import { SSTARS } from './hole.ts';
 import { install, installable } from './install.ts';
-import { hold, release } from './overlays.ts';
+import { draw, foldRow, swap } from './panel.ts';
+import { phone, sheetTo } from './sheet.ts';
 
 const a = (url: string, text: string) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
 
@@ -42,6 +44,10 @@ const credits = (): [string, string][] => [
     a('https://celestrak.org', 'CelesTrak'),
     `, Dr T.S. Kelso: orbits and satellite catalogue${app.via ? `, by way of ${esc(app.via)}` : ''}`,
   ],
+  [a('https://thespacedevs.com/llapi', 'Launch Library 2'), ' by The Space Devs: rocket launches'],
+  [a('https://www.swpc.noaa.gov', 'NOAA Space Weather Prediction Center'), ': aurora and storm forecasts'],
+  [a('https://open-meteo.com', 'Open-Meteo'), ', CC BY 4.0: cloud forecasts'],
+  [a('https://www.imo.net', 'International Meteor Organization'), ': when meteor showers peak, and how strong they are'],
   [a('https://api.starlink.com/public-files/ephemerides/MANIFEST.txt', 'SpaceX'), ': paths of the newest Starlink satellites'],
   [
     a('https://visibleearth.nasa.gov/collection/1484/blue-marble', 'NASA Blue Marble'),
@@ -98,7 +104,7 @@ const credits = (): [string, string][] => [
   ],
   [
     'Galaxy photographs',
-    `: ${[...new Set(Object.values(app.gal.photos).map((p) => `${esc(p[1])} (${p[2]})`))].join('; ') || 'named on each galaxy’s page'}. By way of ${a('https://stellarium.org', 'Stellarium')}, changed as described above`,
+    `: ${[...new Set(Object.values(app.gal.photos).map((p) => `${esc(p[1])} (${p[2]})`))].join('; ') || 'named on each galaxy’s page'}. By way of ${a('https://stellarium.org', 'Stellarium')}, tilted back to face-on and reshaped in 3D`,
   ],
   [
     'Milky Way arms: Reid and others 2019. Black hole: ' +
@@ -124,112 +130,215 @@ const credits = (): [string, string][] => [
   ['Anek by Ek Type', ', Open Font Licence'],
 ];
 
+const day = (d: string | number) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const KEYS: [string, string][] = [
+  ['/', 'Search'],
+  ['Arrows', 'Turn the view'],
+  ['Shift and arrows', 'Move sideways'],
+  ['+ and −', 'Zoom'],
+  ['Space', 'Play or pause'],
+  ['N', 'Back to now'],
+  ['S', 'Solar System or Earth'],
+  ['T', 'Stars'],
+  ['G', 'Milky Way and galaxies'],
+  ['B', 'Nebulae and more'],
+  ['V', 'Options'],
+  ['H', 'Hide or show the controls'],
+  ['P', 'Save a picture'],
+  ['F', 'Follow the chosen satellite'],
+  ['Esc', 'Close or go back'],
+];
+const p = (...t: string[]) => t.map((x) => `<p class="note">${x}</p>`).join('');
+/** Each question with its answer, which is only written out while it is open. */
+const PARTS: [heading: string, rows: [id: string, question: string, answer: () => string][]][] = [
+  [
+    'Good to know',
+    [
+      [
+        'live',
+        'Is it live?',
+        () =>
+          p(
+            'Yes. Everything is where it is at this second. Real motion is slow, so press + beside the clock to speed it up, and “Back to live” to return.',
+          ),
+      ],
+      [
+        'scale',
+        'Is it to scale?',
+        () =>
+          p(
+            'Yes. Every world and every distance is in true proportion, which is why far planets are only dots with a name. Satellites and spacecraft are the exception. At their true size you could never see them.',
+          ),
+      ],
+      [
+        'exact',
+        'How exact is it?',
+        () =>
+          p(
+            `${app.fetchedAt ? `These orbits were collected ${span(Date.now() - app.fetchedAt)} ago${app.problem === 'offline' ? ', and you’re offline, so this is the saved copy' : ''}.` : 'No orbits are loaded.'} After a day, most low satellites are off by about 0.3 km, and Starlink by 5 km because it steers so often. After three days it is about 1 km and 20 km.`,
+            'These are estimates from public data. Don’t use them for collision avoidance or anything to do with safety.',
+          ),
+      ],
+      [
+        'place',
+        'What happens to my location?',
+        () =>
+          p(
+            'It stays on your device. Links and embed codes leave it out.',
+            'The cloud forecast is the one exception. If you turn it on, your location goes to Open-Meteo, rounded to about 10 km.',
+          ),
+      ],
+      [
+        'pov',
+        'How does POV work?',
+        () =>
+          p(
+            'Hold up your phone and it draws the sky in that direction over the camera picture. Point it down to see through the Earth. Search for something and an arrow shows which way to turn. Nothing leaves your phone.',
+            'Compasses are often 5 or 10° off. Drag sideways until the drawn Moon sits on the real one.',
+          ),
+      ],
+    ],
+  ],
+  [
+    'What is real',
+    [
+      [
+        'earth',
+        'The Earth',
+        () =>
+          p(
+            `NASA photographs. The clouds you see first are real too, but mostly from 29 July 2001. Turn on “Latest Earth photo” in Options for the newest full day${app.globe.today ? `, ${day(app.globe.today + 'T12:00:00Z')}` : ''}.`,
+          ),
+      ],
+      [
+        'worlds',
+        'Planets, moons and asteroids',
+        () =>
+          p(
+            'Planets and our own Moon are where they really are. Other moons may be a few degrees off along their orbits.',
+            'Every asteroid dot is a real one: about 40,000 of some 1.5 million known. The 2,855 brightest follow their own orbits. The rest are carried forward on circles from where they were on 23 October 2026.',
+            'Those that pass us follow the paths NASA/JPL worked out. Few have been measured, so most sizes are a range judged from brightness.',
+          ),
+      ],
+      [
+        'craft',
+        'Spacecraft and landing sites',
+        () =>
+          p(
+            'Craft and flights follow NASA/JPL’s paths. Landing sites are the published ones, and “about” means the exact spot isn’t known. Some countries don’t say where their craft are, so those are missing.',
+          ),
+      ],
+      [
+        'stars',
+        'Stars',
+        () =>
+          p(
+            'Every one is real, with its true direction, colour and measured distance: about 113,000 in all. A bigger dot only means a brighter star.',
+          ),
+      ],
+      [
+        'exo',
+        'Planets of other stars',
+        () =>
+          p(
+            `${app.stars.ready ? `All ${num(app.stars.planets)} planets confirmed by ${day(app.stars.updated)} are here` : 'Every confirmed planet is here'}, apart from a few whose star has no known distance. Orbits are to scale. Sizes that were never measured are estimates, and marked.`,
+            'Nobody has seen these worlds up close, so how they look is imagined.',
+          ),
+      ],
+      [
+        'galaxies',
+        'Galaxies and the black hole',
+        () =>
+          p(
+            `${app.gal.ready ? `All ${num(app.gal.count)} are real.` : 'Every dot is a real galaxy.'} Near ones have measured distances. The rest are placed by how fast they move away from us. Twenty-four are drawn from photographs, and the others from their type, size and tilt.`,
+            `The Milky Way is a model, because nobody has seen it from outside. The black hole’s size and the way it bends light follow from its measured mass, but its glow and colour are a guess. The ${SSTARS.length} stars round it move on their measured orbits.`,
+          ),
+      ],
+      [
+        'nebulae',
+        'Nebulae and quasars',
+        () =>
+          p(
+            'All are real, at their published distances and true size. From our side a nebula matches its photograph. Nobody has seen the other sides, so its depth is made up. Your eye would see all of them far fainter, and often without colour.',
+            `Neutron stars, black holes and quasars are drawings based on measurements. The far web is ${app.won.web ? num(app.won.web) : '600,000'} galaxies and quasars from the DESI survey.`,
+          ),
+      ],
+    ],
+  ],
+  [
+    'More',
+    [
+      ['keys', 'Keyboard shortcuts', () => `<dl>${KEYS.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`],
+      [
+        'data',
+        'Can I use the data?',
+        () =>
+          p(
+            `Yes. ${a('./api/', 'Download it')} as CSV or JSON, with no key. Show each dataset’s credit and keep to its licence.`,
+          ),
+      ],
+      [
+        'credits',
+        'Who made this possible?',
+        () =>
+          `<ul class="credits">${credits()
+            .map(([who, what]) => `<li>${who}${what}</li>`)
+            .join('')}</ul>`,
+      ],
+    ],
+  ],
+];
+
+/** The view it was opened over. Going anywhere else closes it. */
+let over: string | null = null,
+  open = '';
+export const aboutOpen = () => over !== null && over === viewNow();
 export function openAbout(): void {
-  const d = $<HTMLDialogElement>('about');
-  d.innerHTML = `<button class="x" type="button" aria-label="Close">${icon('x')}</button>
-  <h1 class="name" id="about-h">About Overhead</h1>
-  <p class="sub">Overhead is open source. The code is on ${a('https://github.com/bipinkrish/overhead', 'GitHub')}.</p>
-  ${installable() ? `<button class="btn" id="a-install" type="button">${icon('install')}Install as an app</button>` : ''}
-  <h2>How fresh is this?</h2>
-  <p>${app.fetchedAt ? `These orbits were collected ${span(Date.now() - app.fetchedAt)} ago${app.problem === 'offline' ? '. You’re offline, so this is the saved copy' : ''}.` : 'No orbits are loaded.'}
-    Each satellite’s own page says when its orbit was last measured. The older an orbit is, the further off the position.
-    Measured on this data: a day-old orbit is typically off by about 0.3 km for most low satellites and 5 km for Starlink,
-    which steers often. After three days it is about 1 km and 20 km.</p>
-  <p>Positions are estimates from public data. Do not use them for collision avoidance or anything safety related.</p>
-  <h2>What you’re seeing</h2>
-  <p>Positions come from the SGP4 model, turned with the Earth using sidereal time. Purpose follows CelesTrak’s own groups;
-    where a satellite is in none of them it says “Not listed”.</p>
-  <h2>Is it to scale?</h2>
-  <p>Yes. In the Solar System and around other stars every size and every distance is in true proportion, so far-off planets
-    shrink to dots with a name beside them. Satellites and spacecraft are the exception: their models are drawn far larger
-    than life, or you could not see them.</p>
-  <h2>Is it live?</h2>
-  <p>Every position is worked out for the exact moment on the clock, and the page opens on the present second at normal speed.
-    Real motion is slow: use + beside the clock to speed it up, and “Back to live” to return. A chosen country or place is
-    always live. The Earth you see first is cloud-free NASA imagery with a real cloud picture over it, most of it taken
-    on 29 July 2001, so it isn’t today’s weather. As you zoom in, sharper land and clouds load straight from NASA. Turn on “Latest Earth photo” in Options for NASA’s newest full
-    day${app.globe.today ? `, ${new Date(app.globe.today + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''},
-    clouds included. Each strip was taken around midday there. Near a pole in winter there is no daylight to take a picture
-    in, so the usual one shows.</p>
-  <h2>How does POV work?</h2>
-  <p>It takes your location, the way your phone is turned, and its compass, and draws the sky that lies in that direction over
-    the picture from its camera. All of it happens on your phone: nothing is sent or kept, unless you save a picture. Compasses
-    are often 5 or 10° off, more near metal, so drag sideways to line the sky up with something you know, such as the Moon.
-    Point it below the horizon to see through the Earth. Search for something, or have it open when you start, and an arrow
-    shows which way to turn.</p>
-  <h2>Are the stars and asteroids real?</h2>
-  <p>Every star is. Seen from the Solar System they come from the Yale Bright Star Catalogue: everything the naked eye can
-    see, with its true direction, brightness and colour. Zoom out and about 113,000 stars take over, each at its measured
-    distance. A bigger dot only means a brighter star, and far out all are brightened alike so that they can be seen. The
-    Milky Way behind them is NASA’s all-sky map, until you leave it.</p>
-  <p>Every asteroid dot is a real one, but not all of them: about 40,000 of some 1.5 million known. The 2,855 brightest move
-    on their own JPL orbits. The other 38,000 start from real positions on 23 October 2026 and are carried forward on circular
-    paths. The dots are far larger than the asteroids.</p>
-  <p>Moons keep the orbits Horizons gave, carried forward at a steady pace, so allow a few degrees. Our own Moon is far closer
-    than that.</p>
-  <h2>And the asteroids that pass us, and the missions?</h2>
-  <p>Passing asteroids are NASA/JPL’s list of known ones coming within 7.5 million km, each on its real path. Few have been
-    measured, so most sizes are judged from brightness and given as a range. Craft circling the Moon, Mars, Mercury and Ceres
-    are drawn where NASA/JPL’s paths put them at the moment on the clock, and flights to the Moon are the paths really flown.
-    Landing places are the published ones; “about” means the exact spot isn’t known. Some countries don’t publish where their
-    craft are, so those are missing.</p>
-  <h2>And the planets of other stars?</h2>
-  <p>${app.stars.ready ? `All ${num(app.stars.planets)} confirmed planets in NASA’s Exoplanet Archive on ${new Date(app.stars.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} are listed` : 'Every confirmed planet in NASA’s Exoplanet Archive is listed'}.
-    A few of their stars have no known distance and can’t be placed. Years and distances from the star are measured or worked
-    out from each other. Only planets seen crossing their star have a measured size; other sizes are estimates from mass, and
-    are marked. Star, planets and orbits are in true proportion. An orbit’s tilt is often unknown, orbits are drawn round, and
-    how each planet looks is imagined, because nobody has seen one up close.</p>
-  <h2>And the galaxies?</h2>
-  <p>${app.gal.ready ? `All ${num(app.gal.count)} are real, and ${num(app.gal.named)} have a page.` : 'Every dot is a real galaxy.'}
-    The nearer ones have measured distances. The rest are placed by how fast they move away, taking space to stretch 68 km/s
-    for every 3.26 million light-years. Twenty-four are drawn from photographs, tilted back to face-on; the others from their
-    type, size and tilt, with a made-up pattern. Our own Milky Way is a model: its arms follow measured distances on our side
-    of the centre.</p>
-  <p>The black hole’s size and the bending of light around it are worked out from its measured mass. Its glow is a model, and
-    its colour a choice, because the only picture of it was made with radio waves. The ${SSTARS.length} stars that circle it
-    move on their measured orbits.</p>
-  <h2>And the nebulae, neutron stars and quasars?</h2>
-  <p>All are real and stand at their published distances. Nebulae are drawn at their true size from everywhere, or as a dot
-    when they are too small to show a shape. They are far brighter here than your eye would see them, as in any long
-    photograph. Nebulae are built from photographs: from our side they match the picture. Nobody has seen their other sides,
-    so they are drawn much the same all round. Colours are those of the photograph, which often stand for light the eye can’t
-    see. Neutron stars, black holes and the gas round them are drawings made to the measured size, weight and spin. The far
-    web is ${app.won.web ? num(app.won.web) : '600,000'} galaxies and quasars from the DESI survey, placed by redshift.</p>
-  <h2>Keys</h2><ul>${[
-    ['/', 'Search'],
-    ['Arrows', 'Turn the view'],
-    ['+ and −', 'Zoom'],
-    ['Space', 'Play or pause'],
-    ['N', 'Back to now'],
-    ['S', 'Solar System or Earth'],
-    ['T', 'Stars'],
-    ['G', 'Milky Way and galaxies'],
-    ['B', 'Nebulae and more'],
-    ['V', 'Options'],
-    ['H', 'Hide or show the controls'],
-    ['P', 'Save a picture'],
-    ['F', 'Follow the chosen satellite'],
-    ['Esc', 'Close, go back, or clear the country'],
-  ]
-    .map(([k, v]) => `<li><kbd>${k}</kbd>${v}</li>`)
-    .join('')}</ul>
-  <h2>Can I use this data?</h2>
-  <p>Yes. ${a('./api/', 'The data behind this site')} is there as plain CSV and JSON, with no key. Show each dataset’s credit and keep
-    to its licence.</p>
-  <h2>Credits</h2><ul>${credits()
-    .map(([who, what]) => `<li>${who}${what}</li>`)
-    .join('')}</ul>`;
-  hold();
-  d.showModal();
-  (d.querySelector('.x') as HTMLElement).onclick = () => d.close();
-  const add = d.querySelector<HTMLElement>('#a-install');
-  if (add)
-    add.onclick = () => {
-      d.close();
-      install();
-    };
-  d.onclick = (e) => {
-    if (e.target === d) d.close();
-  };
-  d.onclose = release;
+  if (aboutOpen()) return closeAbout();
+  over = viewNow();
+  open = '';
+  $('t-about').setAttribute('aria-expanded', 'true');
+  if (phone()) sheetTo('full');
+  draw();
+  $('view').querySelector<HTMLElement>('.back')?.focus({ preventScroll: true });
+}
+export function closeAbout(): void {
+  const had = $('view').contains(document.activeElement);
+  over = null;
+  if (phone()) sheetTo('half');
+  draw();
+  giveBack('t-about', had);
+}
+/** Draws it if it is open. */
+export function aboutPage(): boolean {
+  if (!aboutOpen()) {
+    if (over !== null) $('t-about')?.setAttribute('aria-expanded', 'false');
+    over = null;
+    return false;
+  }
+  swap(
+    `<button class="back" type="button" data-about="" data-f="back">${icon('back')}Back</button><h1 class="name">About Overhead</h1><p class="sub">A live map of space, free, with no ads and no account. The code is on ${a('https://github.com/bipinkrish/overhead', 'GitHub')}.</p><div class="scroll">${
+      installable()
+        ? `<div class="acts"><button class="btn main" type="button" data-about="install" data-f="install">${icon('install')}Install as an app</button></div>`
+        : ''
+    }${PARTS.map(
+      ([h, rows]) =>
+        `<h2>${h}</h2>${rows
+          .filter(([id]) => id !== 'keys' || matchMedia('(hover: hover)').matches)
+          .map(([id, q, answer]) => foldRow(`data-about="${id}" data-f="ab${id}"`, 'plain', q, '', open === id, answer))
+          .join('')}`,
+    ).join('')}<div style="height:24px"></div></div>`,
+    'about',
+  );
+  return true;
+}
+/** A click on one of its buttons. */
+export function aboutClick(id: string): void {
+  if (!id) return closeAbout();
+  if (id === 'install') {
+    closeAbout();
+    return install();
+  }
+  open = open === id ? '' : id;
+  draw();
 }

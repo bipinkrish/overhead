@@ -51,6 +51,21 @@ A place's panel lists the passes of the Space Station, Tiangong and Hubble in th
 
 Every city of over a million people also has a calendar to subscribe to, such as `/passes/london.ics`. Each build makes them again, so every 6 hours. Calendar apps decide for themselves how often to look, which can be once a day. The site only learns which city's file was asked for. They need the site's full address, so they are only made when `SITE_URL` is set. The list looks no further than 5 days because errors in an orbit grow, and a station can move to a new one.
 
+## What to see
+
+`src/state.ts` lists the pages about what there is to see from the ground, with their letters in links, and `src/happenings.ts` draws them. Three of them are about other times, so there the clock may leave the three days for which satellite orbits are good, and the satellites step aside.
+
+- **Eclipses** come from Astronomy Engine. The shadow on the globe is worked out for each point of the ground from where the Sun and Moon stand. Its middle is within 0.1° of NASA's table for August 2027, and darkness at Luxor lasts within about 5 seconds of the published time.
+- **Meteor showers** peak when the International Meteor Organization says, within an hour or two. How many you could count is a rough model: the radiant's height, the Moon and twilight. It leaves out street lights.
+- **What did I just see?** looks at CelesTrak's list of bright objects, the three craft with passes, Starlink trains, five planets and the ten brightest stars, within five minutes and 60° of what was reported. It knows nothing about aircraft.
+- **Aurora** is NOAA's picture for the next half hour, asked for by the browser while it is on show. The storm needed at a place follows from its magnetic latitude, 2° for each step.
+- **Rocket launches** are fetched by the job, never by a visitor's browser, because Launch Library allows 15 requests an hour.
+- **Clouds** are the one thing that sends a location anywhere: rounded to 0.1°, to Open-Meteo, after someone presses the button. The choice is kept in the browser and can be turned off.
+
+## Moving around
+
+The view hangs from one world, as `focus` in `src/cosmos.ts`. `pan` moves its middle off that world. When another world looks clearly bigger, `hold` hangs the view from that one instead, without the picture moving. Zooming in on a world brings it to the middle.
+
 ## Calendars
 
 An asteroid that is still to come has a "Remind me" button, and `/passes/asteroids.ics` holds all of NASA/JPL's list to subscribe to: the next 60 days within 7.5 million km, and the great passes years ahead. An event starts when the asteroid is nearest. If the measurements allow it to come much nearer than expected, the event says so.
@@ -89,7 +104,7 @@ Share, then "Copy embed code", gives a frame for `/embed/` with the view after `
 
 | In `live/` | From | Renewed |
 | --- | --- | --- |
-| `data/` | CelesTrak, as OMM records, so six-digit numbers work | every 6 hours; owners and groups once a day |
+| `data/` | CelesTrak, as OMM records, so six-digit numbers work; rocket launches from Launch Library | every 6 hours; owners and groups once a day |
 | `deep/` | NASA/JPL Horizons and the close-approach table | once a day |
 | `tex/today*` | NASA GIBS | once a day |
 | `stars/` | NASA Exoplanet Archive, HYG, Open Exoplanet Catalogue | once a week |

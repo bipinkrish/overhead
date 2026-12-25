@@ -32,4 +32,5 @@ export const CONFIG = {
   /** How far the clock may leave the present: near the Earth, where orbits age quickly, and in the Solar System, where they do not. */
   timeRangeMs: 3 * 86400e3,
   spaceRangeMs: 50 * 365.25 * 86400e3,
+  birthRangeMs: 120 * 365.25 * 86400e3,
 };

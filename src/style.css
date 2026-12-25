@@ -279,7 +279,7 @@ body[data-hud='off']:not([data-near], :has(:is(#nav, #tools) :focus-visible)) :i
 
 /* held up as a window: the sky, what is in the middle of it, and three buttons where the others were */
 #n-more,
-#n-tonight,
+#tools:not(:has(#n-install[hidden])) #n-iss,
 #veil {
   display: none !important;
 }
@@ -293,9 +293,6 @@ body[data-hud='off']:not([data-near], :has(:is(#nav, #tools) :focus-visible)) :i
   font-weight: 500;
   letter-spacing: 0.04em;
   border: 1px solid var(--line2);
-}
-#tools:has(#n-install[hidden]) #n-pov {
-  grid-column: 1 / -1;
 }
 #tools #n-pov:hover {
   border-color: var(--ink3);
@@ -867,6 +864,7 @@ input[type='range']::-moz-range-thumb {
 .row.see {
   grid-template-columns: minmax(0, 1fr) auto 18px;
   text-align: left;
+  padding: 5px 0;
 }
 /* a name, two lines about it, and from when to when */
 .row.planet {
@@ -1455,6 +1453,176 @@ body[data-still='true'] #time {
   pointer-events: auto;
 }
 
+/* a row that opens to say more */
+.row.fold {
+  align-items: start;
+}
+.row.fold svg.i {
+  align-self: start;
+  margin-top: 2px;
+  transition: transform var(--t);
+}
+.row.fold[aria-expanded='true'] {
+  border-color: transparent;
+}
+.row.fold[aria-expanded='true'] svg.i {
+  transform: rotate(180deg);
+}
+.unfold {
+  border-bottom: 1px solid var(--line);
+}
+.unfold .note {
+  margin: 2px 0 10px;
+  text-wrap: pretty;
+}
+.unfold .acts {
+  margin: 10px 0 14px;
+}
+/* one line, such as a question */
+.row.fold.plain {
+  align-items: center;
+  min-height: 42px;
+}
+.row.fold.plain svg.i {
+  align-self: center;
+  margin: 0;
+}
+.unfold dl {
+  margin: 0 0 12px;
+}
+:is(.sub, .note) a {
+  color: var(--ink);
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+}
+:is(.sub, .note) a:hover {
+  color: var(--accent);
+}
+.credits {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink3);
+}
+.credits li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.credits a {
+  color: var(--ink2);
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+}
+/* what someone is asked for, one line each */
+.ask {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink3);
+}
+.ask .field {
+  color: var(--ink);
+  color-scheme: dark;
+}
+.ask option {
+  background: #0a1222;
+}
+.chips.how {
+  padding: 14px 0 0;
+}
+.chips.how button {
+  padding: 0 11px;
+}
+.chips.how [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.turnoff {
+  color: var(--ink2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* two things at one scale */
+.pairs .pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pairs .pick svg {
+  position: static;
+  margin: 0;
+}
+.pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 60px;
+  margin: 14px 0 4px;
+}
+.disc {
+  flex: none;
+  border-radius: 50%;
+  background-position: center;
+}
+/* a guided tour */
+#tour {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  width: min(480px, calc(100vw - 16px));
+  padding: 26px 30px 6px;
+  background: radial-gradient(closest-side, rgba(4, 7, 15, 0.82), rgba(4, 7, 15, 0.5) 60%, transparent);
+  text-align: center;
+  text-shadow:
+    0 0 8px #04070f,
+    0 0 2px #04070f;
+}
+#tour b {
+  font-size: 19px;
+  font-weight: 500;
+}
+#tour p {
+  margin: 4px 0 8px;
+  color: var(--ink2);
+  text-wrap: balance;
+}
+#tour nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--ink3);
+  font-size: 13px;
+}
+#tour button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  color: var(--ink);
+}
+#tour button:disabled {
+  opacity: 0.3;
+}
+#tour span {
+  min-width: 56px;
+}
+body[data-tour] #time {
+  visibility: hidden;
+}
+@media (max-width: 760px) {
+  #tour {
+    bottom: calc(100% - var(--sheetTop, 100%));
+    padding-inline: 16px;
+  }
+}
+
 /* search */
 #search {
   position: fixed;
@@ -1527,59 +1695,6 @@ body[data-still='true'] #time {
 }
 
 /* about */
-dialog {
-  margin: 0 0 0 auto;
-  height: 100%;
-  max-height: none;
-  width: min(440px, 100vw);
-  max-width: none;
-  border: 0;
-  border-left: 1px solid var(--line);
-  background: var(--sheet);
-  color: var(--ink);
-  padding: 28px 30px 40px;
-  overflow: auto;
-}
-dialog[open] {
-  animation: side 280ms cubic-bezier(0.22, 0.7, 0.2, 1);
-}
-@keyframes side {
-  from {
-    transform: translateX(40px);
-    opacity: 0;
-  }
-}
-dialog::backdrop {
-  background: rgba(3, 5, 11, 0.5);
-}
-dialog h2 {
-  margin: 24px 0 6px;
-  font-size: 15px;
-}
-dialog p {
-  margin: 0 0 10px;
-  color: var(--ink2);
-}
-dialog a {
-  color: var(--accent);
-  text-underline-offset: 3px;
-}
-dialog ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-dialog li {
-  color: var(--ink2);
-  padding: 7px 0;
-  border-bottom: 1px solid var(--line);
-}
-dialog kbd {
-  font: inherit;
-  color: var(--ink);
-  display: inline-block;
-  min-width: 92px;
-}
 .x {
   position: sticky;
   top: 0;
@@ -1662,9 +1777,6 @@ body:has(#opts, #share) #scale {
 }
 #share button:hover {
   background: var(--line);
-}
-#a-install {
-  margin-top: 14px;
 }
 #share:focus {
   outline: none;
@@ -1885,10 +1997,6 @@ body:has(#opts, #share) #scale {
   body[data-more] #veil {
     visibility: visible;
     transition-delay: 0s;
-  }
-  /* it takes the place Install leaves */
-  #tools:has(#n-install[hidden]) #n-tonight {
-    display: flex !important;
   }
   /* they open over a sheet that is all the way up */
   body[data-more][data-sheet='full'] #panel {
@@ -2169,10 +2277,6 @@ body:has(#opts, #share) #scale {
   }
   .hit {
     min-height: 48px;
-  }
-  dialog {
-    border-left: 0;
-    padding: 22px 20px 40px;
   }
   .x {
     width: 44px;

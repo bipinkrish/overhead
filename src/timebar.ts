@@ -19,22 +19,21 @@ import {
   togglePlay,
 } from './app.ts';
 import { LY_KM } from './stars.ts';
-import { CONFIG } from './config.ts';
 import { sunElevation } from './astro.ts';
-import { state } from './state.ts';
+import { reach as limit, roams, state } from './state.ts';
 import { U } from './scales.ts';
 let bandKey = '';
-/** Three days either way near the Earth. In the Solar System a year, then more as you travel further from today. */
+/** Three days either way for the satellites. Elsewhere a year, then more as you travel further from today. */
 const reach = () => {
-  if (state.view === 'earth') return CONFIG.timeRangeMs;
+  if (!roams()) return limit();
   const y = 365.25 * 86400000,
     d = Math.abs(state.time - Date.now());
-  return d < 0.96 * y ? y : d < 4.8 * y ? 5 * y : CONFIG.spaceRangeMs;
+  return d < 0.96 * y ? y : d < 4.8 * y ? 5 * y : limit();
 };
 const range = () => [Date.now() - reach(), Date.now() + reach()];
 export function initTime(): void {
   $('time').innerHTML =
-    `<div class="play"><button id="pp" type="button"></button><button class="st" id="sl" type="button" aria-label="Slower">${icon('slower')}</button><output id="rate" aria-label="Speed" tabindex="0"></output><button class="st" id="fa" type="button" aria-label="Faster">${icon('faster')}</button></div><div id="track" role="slider" tabindex="0" aria-label="Time" aria-valuemin="-72" aria-valuemax="72"><canvas></canvas></div><div class="clock"><span id="loc"></span><div class="r2"><small id="utc"></small><button id="goLive" type="button" hidden>Back to live</button></div></div>`;
+    `<div class="play"><button id="pp" type="button"></button><button class="st" id="sl" type="button" aria-label="Slower">${icon('slower')}</button><output id="rate" aria-label="Speed" tabindex="0"></output><button class="st" id="fa" type="button" aria-label="Faster">${icon('faster')}</button></div><div id="track" role="slider" tabindex="0" aria-label="Time"><canvas></canvas></div><div class="clock"><span id="loc"></span><div class="r2"><small id="utc"></small><button id="goLive" type="button" hidden>Back to live</button></div></div>`;
   $('pp').onclick = togglePlay;
   const step = (d: number) => {
     const R = rates(),
@@ -73,7 +72,7 @@ export function initTime(): void {
     if (s) {
       e.preventDefault();
       e.stopPropagation();
-      setTime(state.time + s * (state.view !== 'earth' ? 86400000 * (e.shiftKey ? 30 : 1) : e.shiftKey ? 3600000 : 600000));
+      setTime(state.time + s * (roams() ? 86400000 * (e.shiftKey ? 30 : 1) : e.shiftKey ? 3600000 : 600000));
     }
     if (e.key === 'Home') goLive();
   });
@@ -103,25 +102,23 @@ function draw(): void {
   const d = new Date(state.time),
     phone = innerWidth < 761,
     hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  $('loc').textContent =
-    state.view !== 'earth'
-      ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) +
-        (state.live || phone ? '' : `, ${hm}`)
-      : phone
-        ? state.live
-          ? hm
-          : `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${hm}`
-        : d
-            .toLocaleString('en-GB', {
-              weekday: 'short',
-              day: 'numeric',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            })
-            .replace(',', '')
-            .replace(',', '');
+  $('loc').textContent = roams()
+    ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + (state.live || phone ? '' : `, ${hm}`)
+    : phone
+      ? state.live
+        ? hm
+        : `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${hm}`
+      : d
+          .toLocaleString('en-GB', {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })
+          .replace(',', '')
+          .replace(',', '');
   $('utc').textContent =
     `${d.toLocaleTimeString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', ...(phone ? {} : { second: '2-digit' }) })} UTC`;
   const t = $('track'),
@@ -139,7 +136,7 @@ function draw(): void {
     [a, z] = range(),
     X = (m: number) => ((m - a) / (z - a)) * w,
     y = h / 2 - 4;
-  const deep = state.view !== 'earth';
+  const deep = roams();
   // Night at the chosen place shows as a break in the line's light.
   const [la, lo] = centre(),
     key = `${deep},${la},${lo},${w},${deep ? z - a : Math.floor(a / 1800000)}`;
@@ -228,6 +225,8 @@ function draw(): void {
   x.beginPath();
   x.arc(p, y, 5.5, 0, 7);
   x.fill();
+  t.setAttribute('aria-valuemin', String(-Math.round(reach() / 3600000)));
+  t.setAttribute('aria-valuemax', String(Math.round(reach() / 3600000)));
   t.setAttribute('aria-valuenow', ((state.time - Date.now()) / 3600000).toFixed(1));
   t.setAttribute(
     'aria-valuetext',

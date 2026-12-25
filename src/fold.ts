@@ -5,11 +5,11 @@ import { phone } from './sheet.ts';
 type Rows = Record<'nav' | 'tools', string[]>;
 const WIDE: Rows = {
     nav: ['n-search', 't-image', 'n-hud'],
-    tools: ['t-opts', 't-share', 't-about', 'n-line', 'n-me', 'n-iss', 'n-1', 'n-pov', 'n-install', 'n-tonight'],
+    tools: ['t-opts', 't-share', 't-about', 'n-line', 'n-see', 'n-me', 'n-1', 'n-pov', 'n-install', 'n-iss'],
   },
   FOLDED: Rows = {
     nav: ['n-search', 'n-pov', 'n-more'],
-    tools: ['n-me', 'n-iss', 'n-1', 'n-line', 't-image', 't-opts', 't-share', 'n-hud', 't-about', 'n-install', 'n-tonight'],
+    tools: ['n-see', 'n-me', 'n-1', 'n-line', 't-image', 't-opts', 't-share', 'n-hud', 't-about', 'n-install', 'n-iss'],
   };
 
 const isOpen = () => 'more' in document.body.dataset;

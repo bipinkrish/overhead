@@ -273,6 +273,25 @@ const once = <T>(path: string) => {
 export const loadSky = once<Sky>('./deep/sky.json');
 export const loadCraft = once<{ craft: Craft[]; source: string }>('./deep/craft.json');
 export const loadClose = once<{ generated: string; from: string; to: string; total: number; rows: Pass[] }>('./deep/close.json');
+/** A rocket launch still to come, from Launch Library. */
+export interface Launch {
+  id: string;
+  /** What it carries, and on which rocket. */
+  name: string;
+  rocket: string;
+  by: string;
+  orbit: string;
+  pad: string;
+  place: string;
+  lat: number;
+  lon: number;
+  /** In ms, and how well that is known. */
+  t: number;
+  sure: 'minute' | 'hour' | 'day' | 'later';
+  /** Confirmed by whoever launches it. */
+  go: boolean;
+}
+export const loadLaunches = once<{ generated: string; rows: Launch[] }>('./data/launches.json');
 export const loadOrbiters = once<{ generated: string; rows: ({ id: string } & Track)[] }>('./deep/orbiters.json');
 export const loadTrips = once<{ rows: ({ id: string } & Track)[] }>('./deep/journeys.json');
 export const loadMoons = once<{

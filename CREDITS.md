@@ -8,6 +8,10 @@ Overhead is built on work that other people share. The [MIT licence](LICENSE) co
 | --- | --- | --- |
 | Satellite orbits, owners, groups | [CelesTrak](https://celestrak.org), Dr T.S. Kelso | No licence stated; made freely available. See its [usage policy](https://celestrak.org/usage-policy.php) |
 | Paths of Starlink satellites too new for that list | [SpaceX](https://api.starlink.com/public-files/ephemerides/MANIFEST.txt), its public ephemerides | No licence stated; published for anyone to read |
+| Rocket launches | [Launch Library 2](https://thespacedevs.com/llapi), The Space Devs | Free to use, with credit |
+| Aurora and geomagnetic storm forecasts, loaded as you look | [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov) | Public domain |
+| Cloud forecasts, loaded only if you ask for them | [Open-Meteo](https://open-meteo.com) | CC BY 4.0; free for non-commercial use |
+| Meteor showers | [International Meteor Organization](https://www.imo.net) 2027 calendar; Jenniskens 1994 | Facts |
 | Spacecraft, moons, asteroids, close approaches | NASA/JPL [Horizons](https://ssd.jpl.nasa.gov/horizons/), Small-Body Database, [CNEOS](https://cneos.jpl.nasa.gov/ca/) | No licence stated; credit NASA/JPL |
 | Star distances and names | [HYG Database v4.1](https://www.astronexus.com/hyg), David Nash | CC BY-SA 4.0. Files made from it are too |
 | Planets of other stars | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu) | Asks for its [acknowledgement](https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html) |

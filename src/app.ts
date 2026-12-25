@@ -20,9 +20,11 @@ import { lastDay, isPast, type Space } from './space.ts';
 import { days, J2000 } from './ephem.ts';
 import { StarField } from './sky.ts';
 import { EMBED } from './embed.ts';
+import { loadAurora, type Aurora } from './aurora.ts';
+import { ends, setPair } from './compare.ts';
 import { HERE, addressOf, titleOf } from './pages.ts';
 import { stateAt } from './sightings.ts';
-import { decode, encode, starLink, masks, passes as allPass, state, type Place } from './state.ts';
+import { decode, encode, reach, roams, starLink, masks, passes as allPass, state, type Place } from './state.ts';
 
 const STEP = 120000;
 export interface Pass {
@@ -56,6 +58,10 @@ export const app = {
   region: null as Country | null,
   regionShape: null as Region | null,
   geoAllowed: true,
+  /** A spot in the sky with a name of its own while a page points to it. */
+  mark: null as { name: string; at: () => { az: number; el: number } } | null,
+  aurora: null as Aurora | null,
+  auroraLost: false,
 };
 type Topic = 'data' | 'members' | 'selection' | 'scope' | 'filters' | 'view' | 'time' | 'progress';
 const subs = new Map<Topic, (() => void)[]>();
@@ -79,8 +85,7 @@ export const rateText = (r = state.rate) =>
       : r < 86400
         ? `${r / 3600} h/s`
         : `${r / 86400} ${r === 86400 ? 'day' : 'days'}/s`;
-const span3 = () => (state.view !== 'earth' ? CONFIG.spaceRangeMs : CONFIG.timeRangeMs);
-const range = () => [Date.now() - span3(), Date.now() + span3()];
+const range = () => [Date.now() - reach(), Date.now() + reach()];
 let lastReal = Date.now(),
   pace = 1,
   glide: { off: number; t0: number; ms: number } | null = null;
@@ -139,12 +144,12 @@ export function togglePlay(): void {
 /** Check the speed after the view changed. Satellite orbits are only good near the present, so coming back to the Earth from far away in time returns to now. */
 function repace(fresh = false): void {
   if (state.live) return comeBack();
-  if (!fresh) return;
-  if (state.view === 'earth' && (state.rate > 1000 || Math.abs(state.time - Date.now()) > CONFIG.timeRangeMs * 0.9)) {
+  if (!roams() && (state.rate > 1000 || Math.abs(state.time - Date.now()) > CONFIG.timeRangeMs * (fresh ? 0.9 : 1.01))) {
     state.live = state.playing = true;
     state.rate = 1;
     comeBack();
-  } else state.rate = rates().reduce((a, r) => (Math.abs(Math.log(r / state.rate)) < Math.abs(Math.log(a / state.rate)) ? r : a));
+  } else if (!fresh) return;
+  else state.rate = rates().reduce((a, r) => (Math.abs(Math.log(r / state.rate)) < Math.abs(Math.log(a / state.rate)) ? r : a));
   emit('time');
 }
 function tickClock(): void {
@@ -361,7 +366,7 @@ export function setPlace(p: Place | null, fly = true): void {
   app.globe.place = p;
   arrive(fly && !!p);
 }
-/** What is above you, or which planets you can see tonight. Either asks where you are if that isn't known. */
+/** What is above you, or one of the pages about what there is to see. Most ask where you are if that isn't known. */
 export function aboveMe(page: typeof state.tonight = ''): void {
   if (state.selected >= 0) select(-1);
   state.tonight = page;
@@ -771,6 +776,7 @@ function show(view: 'earth' | 'deep' | 'stars' | 'galaxies', body: string): void
   if (watched) goLive();
   app.visits.choose(view === 'deep' ? body : '');
   app.space.choose(view === 'deep' ? body : '');
+  app.cosmos.link = view === 'deep' && body.startsWith('pair') ? ends() : null;
   if (view !== 'earth' && state.selected >= 0) {
     state.selected = -1;
     state.follow = false;
@@ -792,6 +798,7 @@ const later = (ms: number, f: () => void) => void due.push({ at: performance.now
 function follow(): void {
   const c = app.cosmos;
   if (c.flying || performance.now() < hush || app.globe.mode !== 'orbit') return;
+  if (state.view === 'deep' && state.body.startsWith('pair')) return; // it is about both, wherever the camera is
   const ly = c.lightYears,
     out = ly < 4e5 ? 'mw' : ly > 2.5e10 ? 'all' : '';
   if (c.sysI >= SPOT) {
@@ -836,7 +843,7 @@ function follow(): void {
   const host = state.view === 'deep' && app.visits.host(state.body);
   if (host && c.focus === host && c.out < 0.5 && (host !== 'earth' || c.distR > Math.min(RETURN, holdR))) return;
   const deep = c.focus !== 'earth' || c.distR > (state.view !== 'earth' ? RETURN : LEAVE);
-  show(deep ? 'deep' : 'earth', deep && c.out < 0.5 ? c.focus : '');
+  show(deep ? 'deep' : 'earth', deep && c.out < 0.5 && !c.adrift ? c.focus : '');
 }
 /** 's123' is a star, 's123:2' its third planet. */
 export function starOf(body: string): { i: number; j: number } | null {
@@ -1017,6 +1024,7 @@ export async function toDeep(id = ''): Promise<void> {
   app.stars.figure = -1;
   const sp = app.space;
   if (id === 'earth') return toEarth();
+  if (id.startsWith('pair')) return toPair();
   if (app.visits.host(id)) return toVisit(id);
   if (id && !sp.bodies.has(id) && !sp.ready) {
     void sp.load();
@@ -1025,6 +1033,16 @@ export async function toDeep(id = ''): Promise<void> {
   show('deep', id);
   if (id) app.cosmos.toBody(id);
   else app.cosmos.overview();
+}
+/** The two things being compared, both in the picture when they are in the Solar System. */
+export async function toPair(): Promise<void> {
+  leaveSky();
+  app.stars.figure = -1;
+  const two = ends();
+  await app.space.load().catch(() => {});
+  show('deep', two ? `pair:${two[0]}:V:${two[1]}` : 'pair');
+  emit('selection');
+  if (two) app.cosmos.toPair(...two);
 }
 /** Asteroids going past, places on other worlds, craft circling them. */
 const ORBITED = new Set<string>(MISSIONS.filter((m) => m.k === 'orbit').map((m) => m.at));
@@ -1084,8 +1102,12 @@ export function watch(): void {
     lead = p ? ((f.km * 1.9) / p.v) * 1000 : 0,
     t0 = p ? Math.max(a, v.when(p) - lead) : a + 60000,
     t1 = p ? Math.min(z, v.when(p) + lead * 1.1) : z - 60000;
+  replay(t0, t1, p ? 22000 : 32000);
+}
+/** Run the clock from one moment to another in about so many ms, and stop there. */
+export function replay(t0: number, t1: number, ms: number): void {
   setTime(t0);
-  const want = (t1 - t0) / (p ? 22000 : 32000);
+  const want = (t1 - t0) / ms;
   setRate(rates().reduce((x, r) => (Math.abs(Math.log(r / want)) < Math.abs(Math.log(x / want)) ? r : x)));
   watchEnd = t1;
   watched = true;
@@ -1142,6 +1164,28 @@ export function setToday(v: boolean): void {
     emit('view');
   });
 }
+/** Aurora on the globe, for the switch in Options or while its page is open. NOAA makes a new picture every few minutes. */
+const wants = { option: false, page: false };
+let auroraAt = 0;
+export async function setAurora(by: keyof typeof wants, v: boolean): Promise<void> {
+  wants[by] = v;
+  const on = () => wants.option || wants.page;
+  app.globe.showAurora = on();
+  if (!on() || Date.now() - auroraAt < 9 * 60000) return;
+  auroraAt = Date.now();
+  try {
+    app.aurora = await loadAurora();
+    app.auroraLost = false;
+    app.globe.setAurora(app.aurora.chance);
+    setTimeout(() => void setAurora(by, wants[by]), 10 * 60000);
+  } catch {
+    auroraAt = 0;
+    app.auroraLost = !app.aurora;
+    if (wants.option && !wants.page) toast('NOAA’s aurora forecast couldn’t load. Check your connection and try again.');
+  }
+  emit('view');
+}
+export const auroraOn = () => wants.option;
 /** Turn the satellites off for a clear view of the Earth. One you have chosen is still drawn. */
 export function setSatellites(v: boolean): void {
   app.globe.showSats = v;
@@ -1204,6 +1248,7 @@ let toastT = 0;
 export async function start(): Promise<void> {
   wanted = location.hash.slice(1) || HERE;
   const link = decode(wanted);
+  if (link.late) toast('That moment is too far from today to work out, so this is now.');
   pending = link.norad;
   const wantDeep = state.view === 'deep',
     wantStars = state.view === 'stars',
@@ -1309,8 +1354,15 @@ async function craftId(plain: string): Promise<string> {
   const sp = app.space;
   void sp.load();
   for (let i = 0; i < 80 && !sp.ready; i++) await new Promise((r) => setTimeout(r, 100));
-  const c = sp.craft.find((k) => k.id.replace(/[^a-z0-9]/gi, '') === plain);
-  if (c) return c.id;
+  const id = (p: string) => [...sp.bodies.keys(), ...sp.craft.map((k) => k.id)].find((k) => k.replace(/[^a-z0-9]/gi, '') === p);
+  if (plain.startsWith('pair')) {
+    const [a, b] = plain.slice(4).split('V').map(id),
+      at = (body?: string) => (body ? ({ view: 'deep', body } as const) : null);
+    setPair([at(a), at(b)]);
+    return 'pair';
+  }
+  const c = id(plain);
+  if (c) return c;
   if (plain.startsWith('near')) await app.visits.load().catch(() => {});
   return app.visits.fromLink(plain);
 }

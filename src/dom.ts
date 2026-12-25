@@ -75,6 +75,9 @@ const P: Record<string, string> = {
   stars:
     '<path d="M3 13.5 7 6l4.5 3L15 3.5"/><circle cx="3" cy="13.5" r="1.2"/><circle cx="7" cy="6" r="1.2"/><circle cx="11.5" cy="9" r="1.2"/><circle cx="15" cy="3.5" r="1.2"/>',
   calendar: '<path d="M2.8 4.2h12.4v11H2.8zM2.8 7.6h12.4M6 2.4v3M12 2.4v3"/>',
+  next: '<path d="M7 3.5 12.5 9 7 14.5"/>',
+  cloud: '<path d="M5 14h8a3.2 3.2 0 0 0 .5-6.4A4.6 4.6 0 0 0 4.7 8.3 2.9 2.9 0 0 0 5 14z"/>',
+  scales: '<circle cx="6.2" cy="9" r="4.4"/><circle cx="14" cy="11.6" r="1.8"/>',
   camera: '<path d="M2.2 5.3h3l1.3-2h5l1.3 2h3v9H2.2z"/><circle cx="9" cy="9.6" r="2.7"/>',
   eye: '<path d="M1.5 9S4.5 4 9 4s7.5 5 7.5 5-3 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.1"/>',
   filter: '<path d="M2.5 5h13M5 9h8M7.5 13h3"/>',

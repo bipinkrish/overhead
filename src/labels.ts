@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { $ } from './dom.ts';
 import { app, current } from './app.ts';
-import { D2R } from './astro.ts';
+import { D2R, ecef } from './astro.ts';
 import { unfolded } from './fold.ts';
+import { pads } from './happenings.ts';
 import { world } from './globe.ts';
 import { state } from './state.ts';
 interface T {
@@ -77,6 +78,18 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
       );
       if (s) out.push({ text: t, x: s.x, y: s.y, cls: 'card', rank: 300, dy: 14 });
     }
+    if (app.mark) {
+      const { az, el } = app.mark.at(),
+        c = Math.cos(el * D2R),
+        s = g.project(
+          o
+            .clone()
+            .addScaledVector(N, c * Math.cos(az * D2R))
+            .addScaledVector(E, c * Math.sin(az * D2R))
+            .addScaledVector(U, Math.sin(el * D2R)),
+        );
+      if (s && el > 0) out.push({ text: app.mark.name, x: s.x, y: s.y, cls: 'craft', rank: 350, dy: 0 });
+    }
     const p = [0, 0, 0];
     [...current.b, ...current.a.filter((r) => r.s.bright).slice(0, 8)].slice(0, 12).forEach((r, i) => {
       if (g.emphTo[r.s.i] < 0.5 || !g.at(r.s.i, state.time, p)) return;
@@ -87,6 +100,12 @@ export function placed(bare: boolean): { text: string; cls: string; x: number; y
     const s = g.project(world(g.satPos));
     if (s) out.push({ text: app.sats[state.selected].name, x: s.x, y: s.y, cls: 'big', rank: 400, dy: 26 });
   }
+  if (!sky && g.dist < 14)
+    for (const [i, q] of pads().entries()) {
+      const w = world(ecef(q.lat, q.lon)),
+        s = w.dot(o) > 1.02 ? g.project(w) : null; // on the near side
+      if (s) out.push({ text: q.name, x: s.x, y: s.y, cls: 'craft', rank: 240 - i, dy: 0 });
+    }
   U = U.applyQuaternion(g.root.quaternion);
   const st = app.stars,
     conOn = !!c.sky && (c.sky.lineAlpha > 0.02 || (st.stage > 0.5 && sp.showCon && !c.sysI && c.lightYears < 3));

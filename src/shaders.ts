@@ -8,8 +8,13 @@ float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.1;a*=.5;}return s;}`;
 
 // ---------- Earth, near and far ----------
-export const earthVert = /* glsl */ `varying vec2 vUv;varying vec3 vN,vW;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+/** The part of the Sun that the Moon covers, from a point of the Earth's own axes in Earth radii. `uMoon.w` is 0 when there is no eclipse. */
+export const ECLIPSE = /* glsl */ `uniform vec4 uMoon;uniform vec3 uStar;varying vec3 vP;
+float gone(){if(uMoon.w<.5)return 0.;vec3 s=uStar-vP,m=uMoon.xyz-vP;float L=length(m),r=109.08/length(s),R=.2724/L,d=length(cross(s/length(s),m/L));if(d>=r+R)return 0.;
+ float k=min(1.,(R*R)/(r*r));if(d<=abs(R-r))return k;float x=(d-abs(R-r))/(r+R-abs(R-r));return k*(1.-x)*(1.-x)*(1.+.6*x);}`;
+export const earthVert = /* glsl */ `varying vec2 vUv;varying vec3 vN,vW,vP;void main(){vP=position;vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 export const earthFrag = /* glsl */ `${PIECES}
+${ECLIPSE}
 uniform sampler2DArray tLand;uniform highp sampler2D tLandPage;uniform vec3 uLand;uniform sampler2D tTone;
 uniform sampler2D tDay,tPack,tLights,tNormal,tCloud,tField,tToday;uniform float uToday;uniform vec3 uSun,uPole;uniform vec4 uWin;uniform float uL8,uCloudRot,uFocus,uRange,uPlace,uReady,uClouds;
 varying vec2 vUv;varying vec3 vN,vW;
@@ -33,9 +38,11 @@ void main(){
   vec3 col=al*m0*day*1.55*(1.-.52*cs);
   // open water: a tight glint inside a broad soft sheen
   vec3 h=normalize(l+v);float nh=max(dot(n,h),0.);col+=vec3(1.,.93,.80)*(pow(nh,420.)*.55+pow(nh,90.)*.13+pow(nh,18.)*.028)*sea*day*(1.-cs*.8);
+  // the Moon's shadow
+  float dim=1.-gone();dim=mix(.012,1.,dim);col*=mix(1.,dim,day);
   // air between the ground and the eye
-  float path=pow(1.-mu,2.4);col=mix(col,vec3(.115,.265,.60)*max(g0+.12,0.)*1.05,path*.62*day);
-  col+=vec3(.010,.026,.062)*max(g0,0.)*.55;
+  float path=pow(1.-mu,2.4);col=mix(col,vec3(.115,.265,.60)*max(g0+.12,0.)*1.05*dim,path*.62*day);
+  col+=vec3(.010,.026,.062)*max(g0,0.)*.55*dim;
   float night=1.-smoothstep(-.17,.03,g0),city=clamp(mix(pk.b,texture2D(tLights,vUv).r,uL8),0.,1.);
   col+=mix(vec3(1.,.50,.18),vec3(1.,.80,.52),city)*pow(city,1.3)*1.5*night*(1.-cs*.55);
   col+=al*vec3(.60,.80,1.2)*.012*(1.-day)+vec3(.0008,.0018,.0042);
@@ -51,6 +58,7 @@ void main(){
   gl_FragColor=vec4(mix(vec3(.002,.005,.012)*(1.+2.*pow(1.-mu,3.)),col,uReady),1.);
 }`;
 export const cloudFrag = /* glsl */ `${PIECES}
+${ECLIPSE}
 uniform sampler2DArray tVeil;uniform highp sampler2D tVeilPage;uniform vec3 uVeil;
 uniform sampler2D tCloud,tToday;uniform vec3 uSun;uniform float uCloudRot,uClouds,uThin,uToday;varying vec2 vUv;varying vec3 vN,vW;
 void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);vec2 q=vUv+vec2(uCloudRot,0.);float t=texture2D(tCloud,q).r,m=dot(n,uSun);
@@ -68,8 +76,13 @@ void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);vec2 q=vUv+vec2(
  vec3 e=normalize(cross(vec3(0.,1.,0.),n)+1e-5),nn=cross(n,e);float gx=texture2D(tCloud,q+vec2(.0009,0.)).r-texture2D(tCloud,q-vec2(.0009,0.)).r,gy=texture2D(tCloud,q+vec2(0.,.0018)).r-texture2D(tCloud,q-vec2(0.,.0018)).r;
  float lit=clamp(1.-(gx*dot(uSun,e)+gy*dot(uSun,nn))*1.6,.55,1.45);
  vec3 col=mix(vec3(1.,.46,.20),vec3(1.,.985,.97),smoothstep(-.02,.30,m))*max(m+.05,0.)*1.12*lit;float mu=clamp(dot(n,v),0.,1.);vec4 td=textureLod(tToday,vUv,5.);c*=1.-uToday*smoothstep(.012,.05,max(td.g,td.b));
- col=mix(col,vec3(.115,.265,.60)*max(m+.1,0.),pow(1.-mu,2.6)*.5);
+ col=mix(col,vec3(.115,.265,.60)*max(m+.1,0.),pow(1.-mu,2.6)*.5)*mix(.012,1.,1.-gone());
  gl_FragColor=vec4(col+vec3(.0012,.0018,.0036)*c,c*.95*uClouds*uThin);}`;
+/** Aurora, as a thin shell of light where NOAA says it is. It shows against the night, brighter edge-on, in slow rays. */
+export const auroraFrag = /* glsl */ `uniform sampler2D tChance;uniform vec3 uSun;uniform float uA,uT;varying vec2 vUv;varying vec3 vN,vW,vP;
+void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);float p=texture2D(tChance,vec2(fract(vUv.x+.5),vUv.y)).r*2.55;
+ float dark=1.-smoothstep(-.12,.10,dot(n,uSun)),lon=vUv.x*6.2831853,ray=.72+.28*sin(lon*46.+sin(lon*9.+uT*.13)*3.+uT*.21)*sin(lon*17.-uT*.09);
+ float k=smoothstep(.03,.75,p)*dark*ray*(.55+.75*pow(1.-abs(dot(n,v)),1.5));gl_FragColor=vec4(mix(vec3(.10,.95,.42),vec3(.55,.25,.85),smoothstep(.55,1.,p)*.35)*k*uA*.85,1.);}`;
 /** Air beyond the limb, from the closest approach of each view ray to the planet. */
 export const airVert = /* glsl */ `varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 export const airFrag = /* glsl */ `

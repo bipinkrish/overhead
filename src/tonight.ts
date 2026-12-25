@@ -3,10 +3,16 @@ import {
   AngleFromSun,
   Body,
   Equator,
+  EquatorFromVector,
   Horizon,
   Illumination,
+  MakeTime,
   Observer,
   PairLongitude,
+  RotateVector,
+  Rotation_EQJ_EQD,
+  Spherical,
+  VectorFromSphere,
   type EquatorialCoordinates,
 } from 'astronomy-engine';
 import { compass, sunElevation } from './astro.ts';
@@ -45,6 +51,13 @@ export function where(body: Body, lat: number, lon: number, ms: number): { el: n
     t = new Date(ms),
     q: EquatorialCoordinates = Equator(body, t, o, true, true),
     h = Horizon(t, o, q.ra, q.dec, 'normal');
+  return { el: h.altitude, az: h.azimuth };
+}
+/** The same for a point fixed among the stars, given in J2000 degrees. */
+export function whereStar(ra: number, dec: number, lat: number, lon: number, ms: number): { el: number; az: number } {
+  const t = MakeTime(new Date(ms)),
+    q = EquatorFromVector(RotateVector(Rotation_EQJ_EQD(t), VectorFromSphere(new Spherical(dec, ra, 1), t))),
+    h = Horizon(t, new Observer(lat, lon, 0), q.ra, q.dec, 'normal');
   return { el: h.altitude, az: h.azimuth };
 }
 /** The dark hours that come next, or what is left of them. */

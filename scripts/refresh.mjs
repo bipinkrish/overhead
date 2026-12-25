@@ -14,6 +14,7 @@ import { run as orbits } from './fetch-orbits.mjs';
 import { run as newest } from './fetch-new.mjs';
 import { run as deep } from './fetch-deep.mjs';
 import { run as close } from './fetch-close.mjs';
+import { run as launches } from './fetch-launches.mjs';
 import { run as planets } from './fetch-planets.mjs';
 
 const H = 3600e3,
@@ -40,6 +41,14 @@ export const GROUPS = [
     files: ['data/new.json'],
     made: (d) => Date.parse(json(d, 'data/new.json').made),
     fetch: (d, now) => newest({ dir: at(d, 'data'), now }),
+  },
+  {
+    id: 'launches',
+    name: 'Rocket launches, from Launch Library',
+    every: 5 * H,
+    files: ['data/launches.json'],
+    made: (d) => Date.parse(json(d, 'data/launches.json').generated),
+    fetch: (d, now) => launches({ dir: at(d, 'data'), now }),
   },
   {
     id: 'deep',

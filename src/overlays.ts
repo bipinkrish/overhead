@@ -5,7 +5,7 @@ import { title } from './paths.ts';
 import { $, esc, glyph, icon, num } from './dom.ts';
 import { linkWords, app, toast } from './app.ts';
 import { BODIES } from './bodies.ts';
-import { PURPOSES, type Sat } from './catalog.ts';
+import { ALSO, PURPOSES, type Sat } from './catalog.ts';
 import { giveBack } from './fold.ts';
 import { goalOf, openThing, type Thing } from './goal.ts';
 import { SITE } from './pages.ts';
@@ -26,17 +26,19 @@ type Hit = { h: string; to: Thing };
 let hits: Hit[] = [],
   cur = 0,
   mode: 'all' | 'country' | 'city' = 'all',
-  pick: ((t: Thing) => void) | null = null;
+  pick: ((t: Thing) => void) | null = null,
+  fits: (t: Thing) => unknown = goalOf;
 const plain = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-/** `then` takes what was picked, which is otherwise opened. */
-export function openSearch(m: typeof mode = 'all', then?: (t: Thing) => void): void {
+/** `then` takes what was picked, which is otherwise opened. It only offers what `ok` accepts: unless told, anything that lies in one direction. */
+export function openSearch(m: typeof mode = 'all', then?: (t: Thing) => void, ok: (t: Thing) => unknown = goalOf): void {
   if (m === 'all') void app.visits.load().catch(() => {});
   mode = m;
   pick = then ?? null;
+  fits = ok;
   hold();
   const s = $('search'),
     ph =
@@ -78,8 +80,14 @@ export function openSearch(m: typeof mode = 'all', then?: (t: Thing) => void): v
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (hits[cur]) run(cur);
-    } else if (e.key === 'Tab') e.preventDefault();
+    }
   });
+  // Tab goes between the field and its Close button; arrows move through the results
+  s.onkeydown = (e) => {
+    if (e.key !== 'Tab') return;
+    e.preventDefault();
+    (document.activeElement === q ? $('qx') : q).focus();
+  };
   $('hits').addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('[data-i]') as HTMLElement | null;
     if (b) run(+b.dataset.i!);
@@ -118,7 +126,7 @@ function find(): void {
   let html = '';
   const sec = (t: string, all: Hit[]) => {
     // whoever asked may want one place, not a page about several
-    const list = pick ? all.filter((h) => goalOf(h.to)) : all;
+    const list = pick ? all.filter((h) => fits(h.to)) : all;
     if (!list.length) return;
     html += mode === 'all' ? `<h3>${t}</h3>` : '';
     for (const h of list) {
@@ -126,6 +134,18 @@ function find(): void {
       hits.push(h);
     }
   };
+  const satHit = (s: Sat): Hit => ({
+      h: `${glyph(s.purpose, PURPOSES[s.purpose].color)}<span>${esc(s.name)}${ALSO[s.id] ? ` <em>${esc(ALSO[s.id])}</em>` : ''}</span><em>${s.id}, ${esc(s.cospar)}</em>`,
+      to: { sat: s.i },
+    }),
+    // the ones people look for by name come before everything else
+    famous =
+      mode === 'all' && q.length > 2
+        ? Object.keys(ALSO)
+            .map((id) => app.byId.get(+id))
+            .filter((s): s is Sat => !!s && !app.dead[s.i] && ` ${s.key}`.includes(` ${q}`))
+        : [];
+  sec('Well known', famous.map(satHit));
   const rank = (n: string) => (n.startsWith(q) ? 0 : n.includes(' ' + q) ? 1 : 2);
   if (mode !== 'city') {
     const c = app.countries
@@ -303,7 +323,7 @@ function find(): void {
       for (const s of app.sats) {
         if (app.dead[s.i]) continue;
         const k = s.key.indexOf(q);
-        if (k < 0) continue;
+        if (k < 0 || famous.includes(s)) continue;
         const id = String(s.id),
           n = s.name.toLowerCase();
         out.push([
@@ -315,13 +335,7 @@ function find(): void {
     const list = q
       ? out.slice(0, 30).map((o) => o[1])
       : [25544, 20580, 48274, 39634, 40697].map((i) => app.byId.get(i)).filter((s): s is Sat => !!s);
-    sec(
-      q ? `Satellites${out.length > 30 ? `, first 30 of ${num(out.length)}` : ''}` : 'Well known',
-      list.map((s) => ({
-        h: `${glyph(s.purpose, PURPOSES[s.purpose].color)}<span>${esc(s.name)}</span><em>${s.id}, ${esc(s.cospar)}</em>`,
-        to: { sat: s.i },
-      })),
-    );
+    sec(q ? `Satellites${out.length > 30 ? `, first 30 of ${num(out.length)}` : ''}` : 'Well known', list.map(satHit));
   }
   $('hits').innerHTML =
     html ||

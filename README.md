@@ -15,7 +15,7 @@
   <img src="docs/screenshots/moon-missions.webp" width="49%" alt="Landing places on the Moon">
 </p>
 
-Overhead is a live 3D map of space in the browser. It opens on the Earth, and one continuous zoom leads out through the Solar System and the stars to other galaxies, all at true scale.
+Overhead is a live 3D map of space in the browser. It is free, with no ads and no account. It opens on the Earth, and one continuous zoom leads out through the Solar System and the stars to other galaxies, all at true scale.
 
 ## Features
 
@@ -25,6 +25,11 @@ Overhead is a live 3D map of space in the browser. It opens on the Earth, and on
 - **Galaxies and beyond:** nebulae, the Milky Way and its black hole, and 46,780 other galaxies.
 - **Passes to see:** when the Space Station, Tiangong or Hubble crosses your night sky, with calendar reminders.
 - **POV:** hold up your phone and see the planets, stars and satellites over its camera picture, or through the ground. Search for something and an arrow leads you to it.
+- **What to see:** meteor showers, eclipses with the Moon's shadow crossing the globe, aurora, rocket launches, planets tonight and Starlink trains, worked out for your place.
+- **What did I just see?** Say when and where, and it names the satellites, planets or meteors it may have been.
+- **Birthday sky:** the stars and planets over any place on any night of the past 119 years.
+- **Compare:** any two things side by side at true size, with the distance and travel time between them.
+- **Guided tours**, and free movement: drag with two fingers, the right button or Shift to move sideways, and zoom towards whatever you point at.
 - **Asteroids passing close:** when each is nearest, how far away and how big, with calendar reminders.
 - **Share:** save a picture of any view, send a link to it, or put it on your own website.
 - **Install:** add it to a phone or computer as an app. It then opens without a connection too.

@@ -25,6 +25,8 @@ import {
   toGalaxies,
   toHole,
   toMilkyWay,
+  toPair,
+  toStation,
   toStars,
   nearestCity,
   nextPass,
@@ -52,7 +54,7 @@ import {
   watching,
   watchTrip,
 } from './app.ts';
-import { keep } from './options.ts';
+import { choices, keep } from './options.ts';
 import { SITE, showWords } from './pages.ts';
 import { isPast, lastDay } from './space.ts';
 import { kindOfPlanet, mild } from './exo.ts';
@@ -65,15 +67,19 @@ import { AU, J2000, days, moonAu } from './ephem.ts';
 import { CRAFT_AT, HOSTS, MISSIONS, missionOf, type Mission, type MissionKind } from './missions.ts';
 import { across, loose, moonWise, motion, near, title, width } from './paths.ts';
 import { compass, sunElevation } from './astro.ts';
-import { CONSTELLATIONS, NASA_MODELS, OBJECT_TYPE, ORBITS, ORBIT_NAME, OWNERS, PURPOSES, STATUS } from './catalog.ts';
+import { ALSO, CONSTELLATIONS, NASA_MODELS, OBJECT_TYPE, ORBITS, ORBIT_NAME, OWNERS, PURPOSES, STATUS } from './catalog.ts';
 import { KIND_NAME, kindOf } from './models.ts';
 import { activeCount, altOf, noFilters, passesBut, state, YEAR, type Facet } from './state.ts';
-import { openAbout } from './about.ts';
+import { aboutClick, aboutOpen, aboutPage, openAbout } from './about.ts';
 import { openSearch } from './overlays.ts';
 import { BODIES, MAP_NOTE } from './bodies.ts';
 import { CRAFT_MODEL } from './deep-meta.ts';
 import { layoutSheet, sheetTo } from './sheet.ts';
 import { DAYS, WATCH, ahead, cityCalendars, passEntries, sightings, type Sighting } from './sightings.ts';
+import { cloudWords, clouds, coverAt, type Clouds } from './clouds.ts';
+import { choose, comparePage, gap, setPair } from './compare.ts';
+import { happening } from './happenings.ts';
+import { startTour } from './tours.ts';
 import { BRIGHT, brightness, tonight, where, type Tonight } from './tonight.ts';
 import { TRAIN_DAYS, trains, watched, type Train } from './trains.ts';
 
@@ -84,7 +90,7 @@ let page: 'main' | 'filters' = 'main',
   ownersOpen = false,
   passText = '';
 const view = () => $('view');
-const swap = (html: string, key: string) => {
+export const swap = (html: string, key: string) => {
   const v = view(),
     same = v.dataset.k === key,
     sc = same ? (v.querySelector('.scroll')?.scrollTop ?? 0) : 0,
@@ -96,7 +102,7 @@ const swap = (html: string, key: string) => {
     void v.offsetWidth;
     v.classList.add('in');
   }
-  showWords(v, viewNow());
+  if (!aboutOpen()) showWords(v, viewNow());
   const s = v.querySelector('.scroll');
   if (s) s.scrollTop = sc;
   if (f && !kept) (v.querySelector(`[data-f="${CSS.escape(f)}"]`) as HTMLElement | null)?.focus();
@@ -194,12 +200,13 @@ function whole(): void {
   swap(
     `${tabs()}<h1>Around the Earth <span id="when">${when()}</span></h1>
   <div class="three"><div><b>${num(tot)}</b>satellites</div><div><b>${num(star)}</b>are Starlink</div><div><b>${num(high)}</b>geostationary</div></div>
-  <p class="note" style="margin:12px 0 4px">Tap a country to see what is above it. Zoom in or search to pick one satellite.</p><div class="acts" style="margin:10px 0 2px"><button class="btn main" type="button" data-do="pick" data-f="pick">${icon('search')}Choose a country</button><button class="btn" type="button" data-do="place" data-f="t3">${icon('pin')}Above me</button></div>
+  <p class="note" style="margin:12px 0 4px">Tap a country to see what is above it. Zoom in or search to pick one satellite.</p><div class="acts" style="margin:10px 0 2px"><button class="btn main" type="button" data-page="guide" data-f="guide">${icon('tonight')}What to see</button><button class="btn" type="button" data-do="pick" data-f="pick">${icon('search')}Choose a country</button></div>
   ${tools()}${chips()}<div class="scroll"><h2>What they are for</h2>${PURPOSES.map((p, i) => opt('p', String(i), `${glyph(i, p.color)}${esc(p.name)}`, cp.get(i) ?? 0, f.purpose.has(i))).join('')}<p class="quiet" style="margin:14px 0 24px">Satellites are drawn far larger than life. Their paths are to scale with the Earth and the Moon. Keep zooming out for the Solar System.</p>${innerWidth < 761 ? foot() : ''}</div>${innerWidth < 761 ? '' : foot()}`,
     'whole',
   );
 }
 function main(): void {
+  if (happening()) return;
   if (state.scope === 'place' && state.tonight === 'planets') return planetPage();
   if (app.phase !== 'ready') {
     if (app.phase === 'error')
@@ -231,9 +238,14 @@ function main(): void {
     'main' + state.scope,
   );
 }
+/** A row that opens to say more. `attrs` tells what a click on it means. */
+export const foldRow = (attrs: string, look: string, name: string, side: string, on: boolean, more: () => string) =>
+  `<button class="row see fold ${look}" type="button" ${attrs} aria-expanded="${on}"><span class="nm">${name}</span><span class="cd">${side}</span>${icon('down')}</button>${on ? `<div class="unfold">${more()}</div>` : ''}`;
+/** The next pass worth going out for, once your place is known. */
+export const nextOut = () => (state.place && app.phase === 'ready' ? toSee()?.[0] : undefined);
 /** Leads from the long list of everything overhead to the few that are worth a look. */
 function nextToSee(): string {
-  const s = toSee()?.[0];
+  const s = nextOut();
   return s
     ? `<button class="link" type="button" data-do="tosee" data-f="tosee">${icon('calendar')}Next to see: ${s.name}, ${hourOf(s.from)}</button>`
     : '';
@@ -306,7 +318,8 @@ function trainsNow(): Train[] {
   if (rolling.key !== key) rolling = { key, list: trains(app.sats, Date.now()) };
   return rolling.list;
 }
-const hourOf = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+export const hourOf = (t: number) =>
+  new Date(t).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 /** A calendar that keeps itself up to date. Each build makes these files. */
 function subscribe(file: string, before: string, gap = 0): string {
   const url = `${SITE.replace(/^https?:/, 'webcal:')}passes/${file}.ics`,
@@ -324,16 +337,40 @@ function cityCalendar(): string {
 function worth(): string {
   const l = toSee();
   if (!l) return '';
-  return `<h2>Worth going out for <small>next ${DAYS} days</small></h2>${passRows(l) || '<p class="note">The Space Station, Tiangong and Hubble don’t pass high in a dark sky here in that time.</p>'}${cityCalendar()}<div class="acts" style="margin:14px 0 4px"><button class="btn" type="button" data-do="planets">Planets tonight</button><button class="btn" type="button" data-do="trains">Starlink trains</button></div>`;
+  return `<h2>Worth going out for <small>next ${DAYS} days</small></h2>${passRows(l) || '<p class="note">The Space Station, Tiangong and Hubble don’t pass high in a dark sky here in that time.</p>'}${cityCalendar()}${cloudAsk()}<div class="acts" style="margin:14px 0 4px"><button class="btn" type="button" data-do="planets">Planets tonight</button><button class="btn" type="button" data-page="guide">More to see</button></div>`;
 }
-const farAway = () => Math.abs(state.place!.lon / 15 + new Date().getTimezoneOffset() / 60) > 3;
+
+// ---------- cloud ----------
+/** The forecast for your place, once someone has asked for it. */
+let sky = { key: '', got: null as Clouds | null, lost: false };
+/** Such as "Broken cloud, 60%", or '' when there is no forecast for that moment. */
+export function cloudAt(ms: number): string {
+  const p = state.place;
+  if (!p || !choices().clouds) return '';
+  const key = [p.lat, p.lon, Math.floor(Date.now() / 36e5)].join();
+  if (sky.key !== key) {
+    const mine = (sky = { key, got: null, lost: false } as typeof sky);
+    clouds(p.lat, p.lon)
+      .then((c) => (mine.got = c))
+      .catch(() => (mine.lost = true))
+      .finally(() => sky === mine && draw());
+  }
+  const c = sky.got && coverAt(sky.got, ms);
+  return c === null ? '' : `${cloudWords(c)}, ${c}%`;
+}
+/** Nothing is sent before this is pressed, and it says what will be. */
+export const cloudAsk = () =>
+  choices().clouds
+    ? `<p class="quiet">${sky.lost ? 'The cloud forecast couldn’t load.' : 'Cloud forecast by Open-Meteo.'} <button class="turnoff" type="button" data-do="clouds" data-f="clouds">Turn it off</button></p>`
+    : `<button class="link" type="button" data-do="clouds" data-f="clouds">${icon('cloud')}Add the cloud forecast</button><p class="quiet">It asks Open-Meteo, which gets your location to the nearest 10 km or so.</p>`;
+export const farAway = () => Math.abs(state.place!.lon / 15 + new Date().getTimezoneOffset() / 60) > 3;
 /** Passes to add to a calendar, one by one or all together. */
 function passRows(l: Sighting[]): string {
   return l.length
     ? l
         .map(
           (s, i) =>
-            `<button class="row two see" type="button" data-cal="${i}" data-f="see${i}" title="Add to your calendar"><span class="nm">${s.name}<small>${s.high}° high, from the ${s.rise}</small>${s.gap ? `<small>${s.what.line!.of} lights, ${Math.round(s.gap)} seconds apart</small>` : ''}</span><span class="cd">${hourOf(s.from)}</span>${icon('calendar')}</button>`,
+            `<button class="row two see" type="button" data-cal="${i}" data-f="see${i}" title="Add to your calendar"><span class="nm">${s.name}<small>${s.high}° high, from the ${s.rise}</small>${cloudAt((s.from + s.to) / 2) && `<small>${cloudAt((s.from + s.to) / 2)}</small>`}${s.gap ? `<small>${s.what.line!.of} lights, ${Math.round(s.gap)} seconds apart</small>` : ''}</span><span class="cd">${hourOf(s.from)}</span>${icon('calendar')}</button>`,
         )
         .join('') +
         `<p class="quiet">Tap one to add it to your calendar${apple() ? `, with a reminder ${EARLY} minutes before` : ''}.${farAway() ? ' Times are in your own time zone.' : ''}</p>${l.length > 1 ? `<button class="link" type="button" data-do="calall" data-f="calall">${icon('calendar')}${apple() ? `Add all ${l.length}` : `Save all ${l.length} as a file`}</button>` : ''}`
@@ -342,11 +379,11 @@ function passRows(l: Sighting[]): string {
 
 // ---------- planets tonight, and Starlink trains ----------
 /** Both open from your place, and ask for it first. */
-const askPlace = (why: string) =>
+export const askPlace = (why: string) =>
   `<p class="note">${why}</p><div class="acts">${app.geoAllowed ? `<button class="btn main" type="button" data-do="geo">${icon('pin')}Use my location</button>` : ''}<button class="btn${app.geoAllowed ? '' : ' main'}" type="button" data-do="city">${icon('search')}Search a city</button></div><p class="quiet" id="geoerr"></p>`;
-const tonightHead = (h: string) =>
-  `<button class="back" type="button" data-do="place" data-f="back">${icon('back')}${state.place ? `Above ${esc(scopeName())}` : 'What’s above me'}</button><h1 class="name">${h}</h1>${state.place ? `<p class="sub">From <button class="pick" type="button" data-do="pick" data-f="pick" aria-label="${esc(scopeName())}. Change">${state.place.name === 'you' ? 'your location' : esc(scopeName())}${icon('down')}</button></p>` : ''}`;
-const clockOf = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+export const tonightHead = (h: string, local = true) =>
+  `<button class="back" type="button" data-page="guide" data-f="back">${icon('back')}What to see</button><h1 class="name">${h}</h1>${local && state.place ? `<p class="sub">From <button class="pick" type="button" data-do="pick" data-f="pick" aria-label="${esc(scopeName())}. Change">${state.place.name === 'you' ? 'your location' : esc(scopeName())}${icon('down')}</button></p>` : ''}`;
+export const clockOf = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const backToGlobe = () =>
   app.globe.mode === 'sky'
     ? `<div class="acts" style="margin:14px 0 2px"><button class="btn main" type="button" data-do="look" data-f="look">${icon('eye')}Back to the globe</button></div>`
@@ -381,11 +418,11 @@ function planetPage(): void {
         : `<p class="note">${night[0] <= Date.now() ? `It is dark until ${clockOf(night[1])}.` : `It is dark from ${clockOf(night[0])} to ${clockOf(night[1])}.`}${planets ? '' : ' No bright planet is up in that time.'}</p>${up
             .map(
               (s) =>
-                `<button class="row two see planet" type="button" data-planet="${s.id}" data-f="p${s.id}" title="See where it stands in the sky"><span class="nm">${s.name}<small>${s.lit === undefined ? brightness(s.mag) : `${Math.round(s.lit * 100)}% lit`}</small><small>${s.high}° high in the ${s.side} at ${clockOf(s.best)}</small></span><span class="cd">${clockOf(s.from)} to ${clockOf(s.to)}</span>${icon('eye')}</button>`,
+                `<button class="row two see planet" type="button" data-planet="${s.id}" data-f="p${s.id}" title="See where it stands in the sky"><span class="nm">${s.name}<small>${s.lit === undefined ? brightness(s.mag) : `${Math.round(s.lit * 100)}% lit`}</small><small>${s.high}° high in the ${s.side} at ${clockOf(s.best)}</small>${cloudAt(s.best) && `<small>${cloudAt(s.best)}</small>`}</span><span class="cd">${clockOf(s.from)} to ${clockOf(s.to)}</span>${icon('eye')}</button>`,
             )
             .join(
               '',
-            )}<p class="quiet">Tap one to see where it stands among the stars. The times are when it is more than 10° up in a dark sky.${farAway() ? ' They are in your own time zone.' : ''}</p>${away.map((t) => `<p class="quiet">${t}</p>`).join('')}`
+            )}<p class="quiet">Tap one to see where it stands among the stars. The times are when it is more than 10° up in a dark sky.${farAway() ? ' They are in your own time zone.' : ''}</p>${away.map((t) => `<p class="quiet">${t}</p>`).join('')}${cloudAsk()}`
     }</div>`,
     'planets',
   );
@@ -433,7 +470,7 @@ function toCalendar(l: Sighting[]): void {
   const n = /^(you|this spot)$/.test(state.place!.name) ? '' : state.place!.name;
   tellMore(addToCalendar('Passes to see', passEntries(l, n, SITE), SITE, 'overhead-passes.ics'));
 }
-const tellMore = ({ say, more }: ReturnType<typeof addToCalendar>) => say && toast(say, more);
+export const tellMore = ({ say, more }: ReturnType<typeof addToCalendar>) => say && toast(say, more);
 
 // ---------- satellite ----------
 const val = (v: string) => (v ? `<dd>${esc(v)}</dd>` : '<dd class="none">Not listed</dd>');
@@ -441,13 +478,27 @@ const dateText = (d: string) =>
   d
     ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
     : '';
+/** What the best known ones do. */
+const DOES: Record<string, string> = {
+  25544: 'A laboratory in orbit, about as long as a football pitch, with people on board since November 2000.',
+  48274: 'China’s space station, with a crew on board since 2022.',
+  20580: 'A telescope above the air, taking pictures of the universe since 1990.',
+  Starlink: 'One of thousands that bring the internet to places without cables.',
+  OneWeb: 'One of several hundred that bring the internet to ships, aircraft and remote places.',
+  GPS: 'Sends out exact time signals. A phone that hears four of these works out where it is.',
+  Galileo: 'Europe’s version of GPS.',
+  GLONASS: 'Russia’s version of GPS.',
+  BeiDou: 'China’s version of GPS.',
+  Planet: 'Photographs the Earth’s land every day, for farmers, scientists and rescuers.',
+};
+const tell = (s: { id: number; constel: string }) => DOES[s.id] ?? DOES[s.constel] ?? '';
 function detail(): void {
   const s = app.sats[state.selected],
     c = P(s),
     ex = NASA_MODELS[s.id],
     sky = app.globe.mode === 'sky';
   swap(
-    `<button class="back" type="button" data-do="close" data-f="close">${icon('back')}${state.scope === 'earth' ? 'Whole Earth' : `Above ${esc(scopeName())}`}</button><h1 class="name">${esc(s.name)}</h1><p class="sub" style="display:flex;align-items:center;gap:8px">${glyph(s.purpose, c.color)}${c.id === 'none' ? 'Purpose not listed' : esc(c.name)}</p>
+    `<button class="back" type="button" data-do="close" data-f="close">${icon('back')}${state.scope === 'earth' ? 'Whole Earth' : `Above ${esc(scopeName())}`}</button><h1 class="name">${esc(s.name)}</h1><p class="sub" style="display:flex;align-items:center;gap:8px">${glyph(s.purpose, c.color)}${ALSO[s.id] ?? (c.id === 'none' ? 'Purpose not listed' : esc(c.name))}</p>${tell(s) && `<p class="note">${tell(s)}</p>`}
   <div class="now"><div><b id="dalt"></b>altitude</div><div><b id="dspd"></b>speed</div><div style="grid-column:1/-1"><b id="dpos"></b><span id="dover"></span></div></div>
   <div class="acts"><button class="btn${state.follow ? ' on' : ''}" type="button" data-do="follow" data-f="follow" aria-pressed="${state.follow}"${sky ? ' disabled' : ''}>${state.follow ? 'Following' : 'Follow'}</button><button class="btn" type="button" data-do="pass" data-f="pass">Next pass over me</button></div><div id="passo">${passText}</div>
   <div class="scroll"><dl><dt>Owner</dt>${val(s.owner ? (OWNERS[s.owner] ?? s.owner) : '')}<dt>Launched</dt>${val(dateText(s.launch))}<dt>Status</dt>${val(STATUS[s.status] ?? '')}<dt>Period</dt><dd>${s.period < 180 ? `${num(s.period, 1)} min` : `${num(s.period / 60, 2)} h`}</dd><dt>Inclination</dt><dd>${num(s.inc, 2)}°</dd><dt>Orbit</dt><dd>${ORBIT_NAME[s.orbit]} (${s.orbit})</dd><dt>Lowest, highest</dt><dd>${num(s.perigee)}, ${num(s.apogee)} km</dd>${s.constel ? `<dt>Constellation</dt><dd>${esc(s.constel)}</dd>` : ''}<dt>Type</dt>${val(OBJECT_TYPE[s.type] ?? '')}${s.docked.length ? `<dt>Docked with it</dt><dd>${esc(s.docked.join(', '))}</dd>` : ''}<dt>NORAD ID</dt>${s.id < 1e8 ? `<dd>${s.id}</dd>` : '<dd class="none">Too new to have one</dd>'}<dt>Designator</dt>${val(s.cospar)}<dt>Orbit measured</dt><dd>${Math.abs(state.time - s.epoch) < 3600000 ? 'within the hour' : span(Math.abs(state.time - s.epoch)) + (state.time > s.epoch ? ' earlier' : ' later')}</dd><dt>Data updated</dt><dd>${age()}</dd></dl>
@@ -481,10 +532,10 @@ async function pass(): Promise<void> {
       const p = await locate();
       p.name = 'you';
       state.place = p;
-    } catch {
-      app.geoAllowed = false;
+    } catch (x) {
+      if ((x as Error).message === 'blocked') app.geoAllowed = false;
       out.innerHTML =
-        '<p class="quiet">Your location isn’t available here.</p><button class="link" type="button" data-do="pass">Search for your city</button>';
+        '<p class="quiet">Your location isn’t available right now.</p><button class="link" type="button" data-do="pass">Search for your city</button>';
       return;
     }
   }
@@ -603,6 +654,7 @@ function space(): void {
       `<button class="back" type="button" data-do="near">${icon('back')}Satellites</button><h1>Solar System</h1><div class="load"><i style="width:60%"></i></div><p class="quiet">Loading</p>`,
       'spaceload',
     );
+  if (id.startsWith('pair')) return comparePage();
   const b = BODIES.find((x) => x.id === id),
     c = d.craft.find((x) => x.id === id);
   if (b || c) {
@@ -614,7 +666,7 @@ function space(): void {
       pl = id === 'earth';
     return swap(
       `<button class="back" type="button" data-do="${up && up.id !== 'earth' ? 'body' : 'all'}" data-id="${up?.id ?? ''}" data-f="close">${icon('back')}${up && up.id !== 'earth' ? esc(up.name) : 'Solar System'}</button><h1 class="name">${esc((b ?? c)!.name)}</h1><p class="sub">${b ? esc(b.line) : `${esc(c!.note)}.`}</p>${f.ended ? `<p class="note"><b style="font-weight:500;color:var(--ink)">${c && isPast(c) ? 'Last known position' : 'No saved path for this date'}</b>${c && isPast(c) ? `, ${day3(f.ended)}` : `. Shown where it was on ${day3(f.ended)}`}.</p>` : ''}
-    <div class="now" id="dnow">${deepNow(id)}</div>${pl ? `<div class="acts" style="margin-top:4px"><button class="btn main" type="button" data-do="sats" data-f="near">${icon('globe')}See the satellites</button></div>` : ''}<div class="scroll"><dl>${c ? `<dt>Agency</dt><dd>${esc(c.agency)}</dd><dt>Launched</dt><dd>${dateText(c.launch)}</dd><dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd><dt>Path data</dt><dd>NASA/JPL Horizons, ${dateText(c.generated)}</dd>` : `<dt>Diameter</dt><dd>${num(b!.km * 2)} km</dd>${b!.day ? `<dt>Day</dt><dd>${esc(b!.day)}</dd>` : ''}${b!.year ? `<dt>Year</dt><dd>${esc(b!.year)}</dd>` : ''}${b!.period ? `<dt>Orbits ${esc(up!.name)} in</dt><dd>${num(Math.abs(b!.period), Math.abs(b!.period) < 10 ? 2 : 1)} days${b!.period < 0 ? ', backwards' : ''}</dd>` : ''}${b!.tilt ? `<dt>Tilt</dt><dd>${esc(b!.tilt)}</dd>` : ''}${id !== 'sun' && !pl ? `<dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd>` : ''}`}</dl>
+    <div class="now" id="dnow">${deepNow(id)}</div><div class="acts" style="margin-top:4px">${pl ? `<button class="btn main" type="button" data-do="sats" data-f="near">${icon('globe')}See the satellites</button>` : ''}${compareWith(`deep:${id}`)}</div><div class="scroll"><dl>${c ? `<dt>Agency</dt><dd>${esc(c.agency)}</dd><dt>Launched</dt><dd>${dateText(c.launch)}</dd><dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd><dt>Path data</dt><dd>NASA/JPL Horizons, ${dateText(c.generated)}</dd>` : `<dt>Diameter</dt><dd>${num(b!.km * 2)} km</dd>${b!.day ? `<dt>Day</dt><dd>${esc(b!.day)}</dd>` : ''}${b!.year ? `<dt>Year</dt><dd>${esc(b!.year)}</dd>` : ''}${b!.period ? `<dt>Orbits ${esc(up!.name)} in</dt><dd>${num(Math.abs(b!.period), Math.abs(b!.period) < 10 ? 2 : 1)} days${b!.period < 0 ? ', backwards' : ''}</dd>` : ''}${b!.tilt ? `<dt>Tilt</dt><dd>${esc(b!.tilt)}</dd>` : ''}${id !== 'sun' && !pl ? `<dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd>` : ''}`}</dl>
     ${HOSTS.has(id) ? `<h2>What people have sent</h2>${bodyRow(`sites:${id}`, sitesName(id), num(sent(id)))}` : ''}${kids.length ? `<h2>${kids.length > 1 ? 'Moons' : 'Moon'}</h2>${kids.map((k) => bodyRow(k.id, k.name, `${num(k.km * 2)} km wide`)).join('')}` : ''}<p class="quiet" style="margin:14px 0 26px">${c ? (CRAFT_MODEL[id] ? 'Model by NASA, drawn far larger than life. ' : 'Representative model: a typical deep-space probe, not this exact one. Drawn far larger than life. ') : ''}${b && MAP_NOTE[id] ? `About ${MAP_NOTE[id]}% of ${esc(b.name)} has never been photographed; that part is plain. ` : ''}${b && !b.tex && b.kind === 'moon' ? 'No good map exists, so the surface is plain. ' : ''}</p></div>`,
       'body' + id,
     );
@@ -643,6 +695,9 @@ function space(): void {
     'space',
   );
 }
+/** Puts this beside something else. */
+const compareWith = (what: string) =>
+  `<button class="btn" type="button" data-do="compare" data-id="${what}" data-f="cmp">${icon('scales')}Compare</button>`;
 const bodyRow = (id: string, name: string, r: string) =>
   `<button class="row" type="button" data-body="${id}" data-f="b${id}" style="grid-template-columns:minmax(0,1fr) auto"><span class="nm">${esc(name)}</span><span class="cd">${esc(r)}</span></button>`;
 function deepNow(id: string): string {
@@ -925,7 +980,7 @@ function star(i: number, s?: System): void {
     far = s ? Math.max(...s.p.map((p) => p[5] ?? 0)) : 0;
   swap(
     `${backStars()}<h1 class="name">${esc(st.name(i))}</h1>${also.length ? `<p class="sub">Also ${esc(also.join(', '))}</p>` : ''}
-  <div class="now"><div><b>${lyNum(ly)} <small>light-years</small></b>from us</div><div><b>${year(ly)}</b>when the light you’d see left it</div></div>
+  <div class="now"><div><b>${lyNum(ly)} <small>light-years</small></b>from us</div><div><b>${year(ly)}</b>when the light you’d see left it</div></div><div class="acts" style="margin-top:4px">${compareWith(`stars:s${i}`)}</div>
   <div class="scroll">${s ? `<h2>${n === 1 ? 'Its planet' : `Its ${n} planets`} <small>year</small></h2>${s.p.map((p, j) => `<button class="row two" type="button" data-star="${i}" data-pl="${j}" data-f="pl${j}" style="grid-template-columns:minmax(0,1fr) auto"><span class="nm">${esc(full(s, p))}<small>${esc(kindOfPlanet(p[7]))}</small></span><span class="cd">${per(p[4])}</span></button>`).join('')}${far && far < 0.387 && n > 1 ? `<p class="quiet">All of it would fit inside Mercury’s orbit.</p>` : ''}` : ''}
   <h2>The star</h2><dl><dt>From Earth</dt><dd>${seenAs(m)}</dd><dt>Magnitude</dt><dd>${num(m, 2)}</dd>${con ? `<dt>Constellation</dt><dd>${esc(con)}</dd>` : ''}<dt>Type</dt>${val(sp)}<dt>Temperature</dt><dd>${T ? `${num(T)} K` : `about ${num(Math.round(tempOf(st.ci[i]) / 100) * 100)} K, from its colour`}</dd><dt>Width</dt><dd>${R ? `${num(R, R < 10 ? 2 : 0)} × the Sun` : `about ${num(app.cosmos.radius(i), app.cosmos.radius(i) < 10 ? 1 : 0)} × the Sun`}</dd><dt>Light</dt><dd>${lum < 0.001 ? num(lum, 5) : lum < 1 ? num(lum, 3) : num(lum, lum < 10 ? 1 : 0)} × the Sun</dd>${s && s.ns > 1 ? `<dt>Companions</dt><dd>one of ${s.ns} stars; the others aren’t drawn</dd>` : ''}</dl>
   <p class="quiet" style="margin:14px 0 26px">${s ? `${on2 && x.guessed ? 'Where each planet is on its orbit right now isn’t always known, so some starting points are made up. ' : 'Planets are where their last measured transit puts them now. '}${on2 && x.zone && x.showZone ? 'The green band is the habitable zone: roughly where a world like Earth could keep liquid water. ' : ''}Nobody has seen these surfaces, so how the planets look is imagined. ` : 'No planets are known here yet. '}The star’s face is modelled on the Sun’s, in its own colour.${R ? '' : ' Its width is worked out from brightness and colour.'}</p></div>`,
@@ -996,7 +1051,7 @@ const galId = (n: string) =>
   n === 'ESO 56-115' ? app.gal.list.findIndex((g) => g.c === 'Large Magellanic Cloud') : app.gal.id(n);
 const galRow = (i: number, name = app.gal.name(i), sub = '') =>
   `<button class="row${sub ? ' two' : ''}" type="button" data-gal="${i}" data-f="gx${i}" style="grid-template-columns:minmax(0,1fr) auto"><span class="nm">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="cd">${lyLong(app.gal.ly(i), 'ly')}</span></button>`;
-const doRow = (k: string, name: string, r: string, sub = '') =>
+export const doRow = (k: string, name: string, r: string, sub = '') =>
   `<button class="row${sub ? ' two' : ''}" type="button" data-do="${k}" data-f="do${k}" style="grid-template-columns:minmax(0,1fr) auto"><span class="nm">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="cd">${esc(r)}</span></button>`;
 function galaxies(): void {
   const g = app.gal,
@@ -1245,7 +1300,7 @@ function galaxy(i: number): void {
 
 // ---------- wiring ----------
 export function draw(): void {
-  if (arriving()) return;
+  if (arriving() || aboutPage()) return;
   if (state.view === 'galaxies') return galaxies();
   if (state.view === 'stars') return stars();
   if (state.view === 'deep') return space();
@@ -1278,6 +1333,8 @@ function tick(): void {
     if (n && state.body) {
       n.innerHTML = deepNow(state.body);
     }
+    const g = $('gap');
+    if (g) g.innerHTML = gap();
     return;
   }
   if (state.selected >= 0) return tickDetail();
@@ -1307,11 +1364,13 @@ async function useGeo(): Promise<void> {
   try {
     const p = await locate();
     setPlace({ ...p, name: 'you' });
-  } catch {
-    app.geoAllowed = false;
+  } catch (x) {
+    const no = (x as Error).message === 'blocked'; // anything else may work the next time
+    if (no) app.geoAllowed = false;
     draw();
     const q = $('geoerr');
-    if (q) q.textContent = 'Your location isn’t available here. Search for your city, or tap your spot on the globe.';
+    if (q)
+      q.textContent = `${no ? 'Your location isn’t available here.' : 'Your device didn’t find your location. Try again.'} ${no ? 'Search' : 'You can also search'} for your city, or tap your spot on the globe.`;
   }
 }
 
@@ -1342,6 +1401,7 @@ export function initPanel(): void {
     const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
     if (!t) return;
     const d = t.dataset;
+    if (d.about !== undefined) return aboutClick(d.about);
     if (d.sat) return select(+d.sat);
     if (d.body) return void toDeep(d.body);
     if (d.cal) return toCalendar([toSee()![+d.cal]]);
@@ -1360,6 +1420,8 @@ export function initPanel(): void {
     if (d.orb) return void openOrbiter(+d.orb);
     if (d.star) return void openStar(+d.star, d.pl ? +d.pl : -1);
     if (d.fig) return void openFigure(+d.fig);
+    if (d.tour) return startTour(d.tour);
+    if (d.pair) return choose(+d.pair as 0 | 1);
     if (d.chip) {
       const f = state.filters,
         k = d.chip;
@@ -1409,6 +1471,16 @@ export function initPanel(): void {
       case 'planets':
       case 'trains':
         return aboveMe(d.do);
+      case 'clouds':
+        keep('clouds', !choices().clouds);
+        return draw();
+      case 'compare': {
+        const [view, body] = (d.id ?? '').split(':');
+        setPair([body ? ({ view, body } as Parameters<typeof setPair>[0][0]) : null, null]);
+        return void toPair();
+      }
+      case 'station':
+        return toStation();
       case 'train': {
         const t = trainsNow()[0];
         return void (t && select(t.mid.i, true));

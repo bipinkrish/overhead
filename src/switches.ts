@@ -1,5 +1,5 @@
 /** The Options menu: what is drawn and what isn't. */
-import { app, setSatellites, setToday, viewNow } from './app.ts';
+import { app, auroraOn, setAurora, setSatellites, setToday, viewNow } from './app.ts';
 import { $, icon } from './dom.ts';
 import { words } from './labels.ts';
 import { choices, keep } from './options.ts';
@@ -46,6 +46,7 @@ const SWITCHES: [string, Switch[]][] = [
     [
       ['satellites', 'Satellites', () => app.globe.showSats, (v) => setSatellites(v)],
       ['today', 'Latest Earth photo', () => app.globe.showToday, (v) => setToday(v)],
+      ['aurora', 'Aurora', auroraOn, (v) => void setAurora('option', v)],
       [
         'asteroids',
         'Asteroids',

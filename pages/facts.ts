@@ -2,16 +2,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildSats, parseCsv, withNewest, type Sat } from '../src/catalog.ts';
-import type { Craft, Pass } from '../src/data.ts';
+import type { Craft, Launch, Pass } from '../src/data.ts';
 import { AU, DAY, J2000, bodyAu, craftAu, days } from '../src/ephem.ts';
+import { coming } from '../src/launches.ts';
 import { title } from '../src/paths.ts';
 
 /** The file isn't in live/ yet. The page is built without these numbers. */
 export class NoData extends Error {}
 /** What a page's numbers come from, so the sitemap can say when they last changed. */
-export type Source = 'orbits' | 'craft' | 'passes';
+export type Source = 'orbits' | 'craft' | 'passes' | 'launches';
 const LIGHT = 299792.458,
-  FILE: Record<Source, string> = { orbits: 'data/meta.json', craft: 'deep/craft.json', passes: 'deep/close.json' };
+  FILE: Record<Source, string> = {
+    orbits: 'data/meta.json',
+    craft: 'deep/craft.json',
+    passes: 'deep/close.json',
+    launches: 'data/launches.json',
+  };
 
 export function readFacts(now = Date.now(), dir = 'live') {
   const cache = new Map<string, unknown>(),
@@ -46,7 +52,7 @@ export function readFacts(now = Date.now(), dir = 'live') {
         t =
           s === 'orbits'
             ? m.orbits
-            : s === 'passes'
+            : s === 'passes' || s === 'launches'
               ? m.generated
               : m.craft
                   .map((c: Craft) => c.generated)
@@ -80,6 +86,8 @@ export function readFacts(now = Date.now(), dir = 'live') {
         .filter((r) => r.when >= now && r.when < now + within * DAY)
         .sort((a, b) => a.when - b.when);
     },
+    /** Rocket launches still to come, soonest first. */
+    launches: () => coming(json<{ rows: Launch[] }>('data/launches.json').rows, now),
     /** Active satellites, as the map counts them. */
     satellites: (constel?: string) => sats().filter((s) => !constel || s.constel === constel),
     satellite(id: number) {
