@@ -67,9 +67,11 @@ async function mayMove(): Promise<boolean> {
     return false;
   }
 }
-/** Computers have the event but nothing to say with it. */
-async function moves(): Promise<boolean> {
-  for (let i = 0; i < 15 && !heard; i++) await new Promise((r) => setTimeout(r, 100));
+/** Computers have the event but nothing to say with it. Phones say nothing while they ask for the location, so the wait starts at the answer. */
+async function moves(answer: Promise<unknown>): Promise<boolean> {
+  let asking = true;
+  void answer.then(() => (asking = false));
+  for (let i = 0; i < 15 && !heard; i += +!asking) await new Promise((r) => setTimeout(r, 100));
   return !!heard;
 }
 async function here(): Promise<Place | null> {
@@ -304,13 +306,10 @@ export async function pov(): Promise<void> {
   const allowed = await may;
   if (live !== run) return;
   if (allowed) addEventListener(EVENT, turned, { signal });
-  const [able, place] = await Promise.all([
-    moves().then((m) => {
-      if (m && live === run) void film(true);
-      return m;
-    }),
-    here(),
-  ]);
+  const where = here(),
+    able = await moves(where);
+  if (able && live === run) void film(true);
+  const place = await where;
   if (live !== run) return;
   const at = place ?? state.place;
   if (!at) {
