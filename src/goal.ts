@@ -111,7 +111,7 @@ export function goalOf(thing: Thing): Goal | null {
   }
   const { view, body } = thing,
     n = +body.slice(1);
-  if (view === 'deep') return body === 'passes' ? null : deep(thing, body);
+  if (view === 'deep') return body === 'passes' || body === 'missions' || body.startsWith('flew:') ? null : deep(thing, body);
   if (view === 'stars') {
     const S = app.stars,
       o = starOf(body),

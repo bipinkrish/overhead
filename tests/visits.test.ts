@@ -84,7 +84,7 @@ test('every mission has a world, a date and a place that make sense', () => {
   assert.ok(HOSTS.has('moon'));
 });
 test('searching finds missions by name, nickname and agency', () => {
-  const f = (q: string) => findMissions(q, plain, 9).map((m) => m.id);
+  const f = (q: string) => findMissions(MISSIONS, q, plain, 9).map((m) => m.id);
   assert.deepEqual(f('chandrayaan').slice(0, 3), ['chandrayaan-3', 'chandrayaan-2', 'chandrayaan-1']);
   assert.ok(f('vikram').includes('chandrayaan-3'));
   assert.ok(f('isro').length >= 5);

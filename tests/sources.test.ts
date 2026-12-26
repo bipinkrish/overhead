@@ -12,7 +12,7 @@ const good = (l: readonly (readonly [string, string])[], what: string) => {
   for (const [name, url] of l) assert.ok(name && new URL(url).protocol === 'https:', `${what}: ${url}`);
 };
 test('every page that the panel draws under a fixed name has sources', () => {
-  const src = ['panel', 'happenings'].map((f) => fs.readFileSync(`src/${f}.ts`, 'utf8')).join('\n'),
+  const src = ['panel', 'happenings', 'history'].map((f) => fs.readFileSync(`src/${f}.ts`, 'utf8')).join('\n'),
     keys = [...src.matchAll(/^ {4,6}'([a-z0-9]+)',?\n {2,4}\)/gm)].map((m) => m[1]).filter((k) => k !== 'error' && !/load(ing)?$/.test(k));
   assert.ok(keys.length > 18, String(keys));
   for (const k of keys) good(PAGES[k] ?? [], k);

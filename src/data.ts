@@ -293,6 +293,17 @@ export interface Launch {
   go: boolean;
 }
 export const loadLaunches = once<{ generated: string; rows: Launch[] }>('./data/launches.json');
+/** One launch: its number, day, rocket and place, whether people were aboard, how it went (0 failed, 1 in part, 2 worked), and for each country that had something on it, the first name and how many more. */
+export type Flight = [
+  tag: string,
+  day: string,
+  rocket: string,
+  from: string,
+  crew: 0 | 1,
+  end: 0 | 1 | 2,
+  carried: [by: string, name: string, more: number][],
+];
+export const loadHistory = once<{ generated: string; rows: Flight[] }>('./data/history.json');
 export const loadOrbiters = once<{ generated: string; rows: ({ id: string } & Track)[] }>('./deep/orbiters.json');
 /** A flight counted from the Earth, or from the world that it names. */
 export type Trip = { id: string; round?: string } & Track;

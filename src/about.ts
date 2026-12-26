@@ -44,6 +44,7 @@ const credits = (): [string, string][] => [
     `, Dr T.S. Kelso: orbits and satellite catalogue${app.via ? `, by way of ${esc(app.via)}` : ''}`,
   ],
   [link(S.launches), ' by The Space Devs: rocket launches'],
+  [link(S.gcat), ' (CC BY) and ' + link(S.probes) + ': every mission since 1957'],
   [link(['NOAA Space Weather Prediction Center', 'https://www.swpc.noaa.gov']), ': aurora and storm forecasts'],
   [link(S.meteo), ', CC BY 4.0: cloud forecasts'],
   [

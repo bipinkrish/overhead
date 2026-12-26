@@ -1559,6 +1559,17 @@ body[data-still='true'] #time {
   text-decoration-color: var(--line2);
   text-underline-offset: 3px;
 }
+#view .missionq {
+  margin-top: 12px;
+}
+/* which list of missions, and whose */
+.picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 6px 0 12px;
+  color-scheme: dark;
+}
 /* what someone is asked for, one line each */
 .ask {
   display: grid;
@@ -1571,7 +1582,8 @@ body[data-still='true'] #time {
   color: var(--ink);
   color-scheme: dark;
 }
-.ask option {
+.ask option,
+.picks option {
   background: #0a1222;
 }
 .chips.how {

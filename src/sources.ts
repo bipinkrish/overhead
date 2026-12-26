@@ -3,6 +3,7 @@ import { esc } from './dom.ts';
 import type { Galaxy } from './galaxies.ts';
 import type { Craft } from './landers.ts';
 import type { Mission } from './missions.ts';
+import type { Voyage } from './voyages.ts';
 import type { Site } from './wonders.ts';
 
 /** A name and an address. */
@@ -26,6 +27,7 @@ export const S = {
   exo: ['NASA Exoplanet Archive', 'https://exoplanetarchive.ipac.caltech.edu/'],
   figures: ['d3-celestial', 'https://github.com/ofrohn/d3-celestial'],
   flows: ['Cosmicflows-4', doi('10.3847/1538-4357/ac94d8')],
+  gcat: ['Jonathan McDowell’s catalogue', 'https://planet4589.org/space/gcat'],
   gibs: ['NASA GIBS', 'https://earthdata.nasa.gov/gibs'],
   gillessen: ['Gillessen and others 2017', doi('10.3847/1538-4357/aa5c41')],
   globe: ['Globe at Night', 'https://globeatnight.org'],
@@ -50,6 +52,7 @@ export const S = {
   nasaImages: ['NASA Image and Video Library', 'https://images.nasa.gov'],
   oec: ['Open Exoplanet Catalogue', 'https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue'],
   openngc: ['OpenNGC', 'https://github.com/mattiaverga/OpenNGC'],
+  probes: ['Wikipedia’s list of probes', wiki('List of Solar System probes')],
   planck: ['Planck map', 'https://images.nasa.gov/details/PIA16873'],
   redshifts: ['2MASS Redshift Survey', doi('10.1088/0067-0049/199/2/26')],
   reid: ['Reid and others 2019', doi('10.3847/1538-4357/ab4a11')],
@@ -93,6 +96,7 @@ export const PAGES: Record<string, Source[]> = {
   dark: [S.globe, S.black, S.naturalEarth],
   space: [S.horizons, S.close],
   passes: [S.close],
+  missions: [S.gcat, S.probes],
   stars: [S.hyg, S.exo, S.figures],
   galaxies: [S.openngc, S.redshifts, S.flows, S.lvdb],
   mw: [S.reid, S.gravity, S.skyMap],
@@ -222,6 +226,7 @@ export function missionRecord(m: { id: string; n: string }): Source {
     ? ['NASA’s record', `https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=${r}`]
     : ['Wikipedia', wiki(r)];
 }
+export const ofVoyage = (v: Pick<Voyage, 'wiki'>): Source[] => [...(v.wiki ? [['Wikipedia', wiki(v.wiki)] as const] : []), S.gcat];
 const apollo = (n: number): Source => ['Arizona State University’s path', `https://data.lroc.im-ldi.com/lroc/view_rdr/SHAPEFILE_APOLLO_${n}`],
   notebook: Source = ['Washington University’s path', 'https://an.rsl.wustl.edu/apollo/data/userguide/map.htm'],
   mer: Source = ['Washington University’s path', 'https://an.rsl.wustl.edu/mera/AN/pages/mer/mer_traverse.htm'],
@@ -267,7 +272,7 @@ export function ofMission(m: Mission, craft?: Craft): Source[] {
   ];
 }
 export const ofMissions = (at: string): Source[] =>
-  at === 'moon' ? [S.artifacts, S.landings, S.horizons] : at === 'sun' ? [S.horizons] : [S.landings, S.horizons];
+  at === 'moon' ? [S.artifacts, S.landings, S.horizons, S.gcat] : at === 'sun' ? [S.horizons, S.gcat] : [S.landings, S.horizons, S.gcat];
 
 /** `host` is the name that the archive files a star's planets under. */
 export const ofStar = (host?: string): Source[] => [

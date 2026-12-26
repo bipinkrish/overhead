@@ -328,6 +328,19 @@ export const MISSIONS: Mission[] = [
     ],
   ]),
   ...L('moon', 'crash', [
+    ['ranger-4', 'Ranger 4', 'United States', '1962-04-26', -15.5, -130.5, 'The first American craft to reach the Moon. Its computer had failed, so it hit the far side without sending anything.', undefined, 1],
+    ['ranger-6', 'Ranger 6', 'United States', '1964-02-02', 9.3866, 21.4806, 'It hit the Moon where it was meant to, but its cameras never came on.', undefined],
+    ['luna-5', 'Luna 5', 'Soviet Union', '1965-05-12', -31, -8, 'Meant to land gently, it spun out of control on the way down.', undefined, 1],
+    ['luna-7', 'Luna 7', 'Soviet Union', '1965-10-07', 9, -49, 'It lost its bearings just before landing, so its engine never fired.', undefined, 1],
+    ['luna-8', 'Luna 8', 'Soviet Union', '1965-12-06', 9.13, -63.3, 'Its engine fired too late. Luna 9, eight weeks later, was the first to land gently.', undefined, 1],
+    ['surveyor-2', 'Surveyor 2', 'United States', '1966-09-23', 4, -11, 'One of its three engines didn’t fire on the way there, and it tumbled until it hit.', undefined, 1],
+    ['lunar-orbiter-1', 'Lunar Orbiter 1', 'United States', '1966-10-29', 6.7, 162, 'The first of five that mapped the Moon to find safe places for Apollo. It took the first picture of the Earth from there, and was brought down when it was done.', undefined, 1],
+    ['surveyor-4', 'Surveyor 4', 'United States', '1967-07-17', 0.47, -1.44, 'It fell silent two and a half minutes before landing, perhaps because its engine blew up.', undefined, 1],
+    ['lunar-orbiter-3', 'Lunar Orbiter 3', 'United States', '1967-10-09', 14.32, -92.7, 'Checked the best landing places up close, then was brought down.', undefined, 1],
+    ['lunar-orbiter-2', 'Lunar Orbiter 2', 'United States', '1967-10-11', 2.96, 119.13, 'Looked for places to land and took a famous slanting view into the crater Copernicus. It was brought down when it was done.', undefined, 1],
+    ['lunar-orbiter-5', 'Lunar Orbiter 5', 'United States', '1968-01-31', -2.79, -83.04, 'The last of the five that mapped the Moon for Apollo. It was brought down when it was done.', undefined, 1],
+    ['luna-15', 'Luna 15', 'Soviet Union', '1969-07-21', 17, 60, 'It was racing Apollo 11 to bring home the first Moon soil. It crashed while Armstrong and Aldrin were still on the Moon.', undefined, 1],
+    ['longjiang-2', 'Longjiang-2', 'China', '2019-07-31', 16.6956, 159.517, 'Circled the Moon for a year with a small camera from Saudi Arabia, then was brought down on the far side.', undefined],
     [
       'hakuto-r-2',
       'Resilience',
@@ -670,6 +683,8 @@ export const MISSIONS: Mission[] = [
     ],
   ]),
   ...L('mars', 'crash', [
+    ['mars-6', 'Mars 6', 'Soviet Union', '1974-03-12', -23.9, -19.42, 'Sent the first readings taken inside the air of Mars. It fell silent just before it reached the ground.', undefined, 1],
+    ['mars-polar-lander', 'Mars Polar Lander', 'United States', '1999-12-03', -76.1, 164.7, 'It never called home. Its engine probably stopped too soon, about 40 metres up. Two small darts that came with it were not heard from either.', undefined, 1],
     [
       'schiaparelli',
       'Schiaparelli',
@@ -712,8 +727,8 @@ export const MISSIONS: Mission[] = [
     at: 'mars',
     when: '2001-10-24',
     launch: '2001-04-07',
-    line: 'Circling Mars',
-    t: 'The longest-working craft at another planet. It found ice just under the ground.',
+    line: 'Out of fuel, still circling Mars',
+    t: 'It worked for 25 years, longer than any other craft at another planet, and found ice just under the ground. NASA ended the mission in December 2026.',
   },
   {
     id: 'mars-express',
@@ -980,10 +995,10 @@ export const CRAFT_AT: Record<string, Host> = {
 export const HOSTS = new Set<string>([...MISSIONS.map((m) => m.at), ...Object.values(CRAFT_AT)]);
 export const missionOf = (id: string) => MISSIONS.find((m) => m.id === id);
 /** Which missions a search finds: by name first, then by nickname, lander or agency. */
-export function findMissions(q: string, plain: (s: string) => string, n: number): Mission[] {
+export function findMissions<T extends { n: string; also?: string }>(list: T[], q: string, plain: (s: string) => string, n: number): T[] {
   const bare = (t: string) => plain(t).replace(/['’]/g, '');
   q = bare(q);
-  const a = MISSIONS.map((m) => {
+  const a = list.map((m) => {
     const k = bare(m.n),
       o = bare(m.also ?? '');
     return {
@@ -1000,5 +1015,5 @@ export function findMissions(q: string, plain: (s: string) => string, n: number)
     };
   }).filter((x) => x.r < 9);
   a.sort((x, y) => x.r - y.r);
-  return a.slice(0, n).map((x) => x.m);
+  return a.slice(0, Math.max(0, n)).map((x) => x.m);
 }

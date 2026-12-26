@@ -12,6 +12,7 @@ import { HOSTS, MISSIONS, missionOf, type Mission } from './missions.ts';
 import { U, clamp, smooth } from './scales.ts';
 import type { Label, Space } from './space.ts';
 import type { Spot } from './trail.ts';
+import type { Voyage } from './voyages.ts';
 
 const V = THREE.Vector3;
 type V3 = THREE.Vector3;
@@ -27,6 +28,9 @@ const turn = (k: ArrayLike<number>) => new V(k[0], k[2], -k[1]);
 
 export class Visits {
   list: Pass[] = [];
+  voyages: Voyage[] = [];
+  /** Whether the page was reached from the list of all missions, to go back there. */
+  listed = false;
   to = '';
   generated = '';
   ready = false;
@@ -140,8 +144,24 @@ export class Visits {
     });
   }
 
+  /** The missions that have no place on the map. */
+  loadVoyages(): Promise<void> {
+    return this.once('voyages', async () => {
+      this.voyages = (await import('./voyages.ts')).VOYAGES.filter((v) => v.t);
+    });
+  }
+  voyageOf(body: string): Voyage | undefined {
+    return body.startsWith('flew:') ? this.voyages.find((v) => v.id === body) : undefined;
+  }
+  /** Pages with the whole Solar System behind them: the list of missions, and those to no world of ours. */
+  wide(body: string): boolean {
+    return body === 'missions' || (body.startsWith('flew:') && !HOSTS.has(this.voyageOf(body)?.at ?? ''));
+  }
+
   /** Which world the view should be centred on for a page about one of these; empty when it isn't. */
   host(body: string): string {
+    if (this.wide(body)) return 'sun';
+    if (body.startsWith('flew:')) return this.voyageOf(body)!.at;
     return body === 'passes' || body.startsWith('near:')
       ? 'earth'
       : body.startsWith('sites:')
@@ -440,12 +460,16 @@ export class Visits {
   fromLink(s: string): string {
     const p = (x: string) => x.replace(/[^a-z0-9]/gi, '').toLowerCase(),
       k = p(s);
-    return k === 'passes'
-      ? 'passes'
+    return k === 'passes' || k === 'missions'
+      ? k
       : k.startsWith('sites') && HOSTS.has(k.slice(5))
         ? `sites:${k.slice(5)}`
         : (MISSIONS.find((m) => p(m.id) === k)?.id ??
-          (k.startsWith('near') ? (this.list.map((x) => `near:${x.id}`).find((x) => p(x) === k) ?? 'passes') : ''));
+          (k.startsWith('near')
+            ? (this.list.map((x) => `near:${x.id}`).find((x) => p(x) === k) ?? 'passes')
+            : k.startsWith('flew')
+              ? (this.voyages.find((x) => p(x.id) === k)?.id ?? 'missions')
+              : ''));
   }
   when(p: Pass): number {
     return J2000 + p.t * DAY;

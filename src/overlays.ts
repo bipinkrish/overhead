@@ -1,6 +1,6 @@
 /** Search and sharing. */
 import { KIND } from './wonders.ts';
-import { HOSTS, findMissions } from './missions.ts';
+import { HOSTS, MISSIONS, findMissions } from './missions.ts';
 import { title } from './paths.ts';
 import { $, esc, glyph, icon, num } from './dom.ts';
 import { linkWords, app, openWords, toast } from './app.ts';
@@ -32,14 +32,17 @@ let hits: Hit[] = [],
   mode: 'all' | 'country' | 'city' = 'all',
   pick: ((t: Thing) => void) | null = null,
   fits: (t: Thing) => unknown = goalOf;
-const plain = (s: string) =>
+export const plain = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 /** `then` takes what was picked, which is otherwise opened. It only offers what `ok` accepts: unless told, anything that lies in one direction. */
 export function openSearch(m: typeof mode = 'all', then?: (t: Thing) => void, ok: (t: Thing) => unknown = goalOf): void {
-  if (m === 'all') void app.visits.load().catch(() => {});
+  if (m === 'all') {
+    void app.visits.load().catch(() => {});
+    void app.visits.loadVoyages().catch(() => {});
+  }
   mode = m;
   pick = then ?? null;
   fits = ok;
@@ -259,11 +262,22 @@ function find(): void {
             ],
           ] as const,
       );
+    const name = (at: string) => BODIES.find((b) => b.id === at)?.name,
+      found = findMissions(MISSIONS, q, plain, 9);
     sec('Missions', [
-      ...findMissions(q, plain, 9).map((m) => ({
-        h: `<span>${esc(m.n)}</span><em>${BODIES.find((b) => b.id === m.at)!.name}, ${m.when.slice(0, 4)}</em>`,
+      ...found.map((m) => ({
+        h: `<span>${esc(m.n)}</span><em>${name(m.at)}, ${m.when.slice(0, 4)}</em>`,
         to: { view: 'deep', body: m.id } as const,
       })),
+      ...findMissions(v.voyages, q, plain, 9 - found.length).map((m) => ({
+        h: `<span>${esc(m.n)}</span><em>${name(m.at) ?? 'Deep space'}, ${m.launch.slice(0, 4)}</em>`,
+        to: { view: 'deep', body: m.id } as const,
+      })),
+      ...(['every space mission', 'all space missions', 'missions', 'launch history', 'rocket launches'].some(
+        (k) => k.startsWith(q) || (q.length > 3 && k.includes(q)),
+      )
+        ? [{ h: '<span>All space missions</span><em>list</em>', to: { view: 'deep', body: 'missions' } as const }]
+        : []),
       ...(pick ? [] : lists)
         .filter((l) => l[2].some((k) => k.startsWith(q) || (q.length > 3 && k.includes(q))))
         .map((l) => ({ h: `<span>${l[1]}</span><em>list</em>`, to: { view: 'deep', body: l[0] } as const })),

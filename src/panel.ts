@@ -48,6 +48,7 @@ import {
   toEarth,
   toast,
   viewNow,
+  upFrom,
   wholeSystem,
   type Row,
   watch,
@@ -95,6 +96,7 @@ import {
   ofGalaxy,
   ofMission,
   ofMissions,
+  ofVoyage,
   ofOrbit,
   ofSatellite,
   ofSite,
@@ -164,6 +166,8 @@ function sourcesOfThing(id: string): Source[] {
   if (m) return ofMission(m, LANDERS.get(id)?.craft);
   if (near) return ofAsteroid(near.id);
   if (id.startsWith('sites:')) return ofMissions(id.slice(6));
+  const flew = app.visits.voyageOf(id);
+  if (flew) return ofVoyage(flew);
   if (b) return ofWorld(b);
   if (c) return ofCraft(c, !!CRAFT_MODEL[id]);
   if (star) return ofStar(app.stars.sysOf.get(star.i)?.n);
@@ -545,7 +549,7 @@ export const tellMore = ({ say, more }: ReturnType<typeof addToCalendar>) => say
 
 // ---------- satellite ----------
 const val = (v: string) => (v ? `<dd>${esc(v)}</dd>` : '<dd class="none">Not listed</dd>');
-const dateText = (d: string) =>
+export const dateText = (d: string) =>
   d
     ? new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
     : '';
@@ -734,14 +738,16 @@ function space(): void {
     const up = b?.parent ? BODIES.find((x) => x.id === b.parent) : null,
       kids = b ? BODIES.filter((x) => x.parent === b.id) : [],
       day3 = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
-      pl = id === 'earth';
+      pl = id === 'earth',
+      listed = app.visits.listed;
     return swap(
-      `<button class="back" type="button" data-do="${up && up.id !== 'earth' ? 'body' : 'all'}" data-id="${up?.id ?? ''}" data-f="close">${icon('back')}${up && up.id !== 'earth' ? esc(up.name) : 'Solar System'}</button><h1 class="name">${esc((b ?? c)!.name)}</h1><p class="sub">${b ? esc(b.line) : `${esc(c!.note)}.`}</p>${f.ended ? `<p class="note"><b style="font-weight:500;color:var(--ink)">${c && isPast(c) ? 'Last known position' : 'No saved path for this date'}</b>${c && isPast(c) ? `, ${day3(f.ended)}` : `. Shown where it was on ${day3(f.ended)}`}.</p>` : ''}
+      `<button class="back" type="button" data-do="${listed || (up && up.id !== 'earth') ? 'body' : 'all'}" data-id="${listed ? 'missions' : (up?.id ?? '')}" data-f="close">${icon('back')}${listed ? 'Space missions' : up && up.id !== 'earth' ? esc(up.name) : 'Solar System'}</button><h1 class="name">${esc((b ?? c)!.name)}</h1><p class="sub">${b ? esc(b.line) : `${esc(c!.note)}.`}</p>${f.ended ? `<p class="note"><b style="font-weight:500;color:var(--ink)">${c && isPast(c) ? 'Last known position' : 'No saved path for this date'}</b>${c && isPast(c) ? `, ${day3(f.ended)}` : `. Shown where it was on ${day3(f.ended)}`}.</p>` : ''}
     <div class="now" id="dnow">${deepNow(id)}</div><div class="acts" style="margin-top:4px">${pl ? `<button class="btn main" type="button" data-do="sats" data-f="near">${icon('globe')}See the satellites</button>` : ''}${compareWith(`deep:${id}`)}</div><div class="scroll"><dl>${c ? `<dt>Agency</dt><dd>${esc(c.agency)}</dd><dt>Launched</dt><dd>${dateText(c.launch)}</dd><dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd><dt>Path data</dt><dd>NASA/JPL Horizons, ${dateText(c.generated)}</dd>` : `<dt>Diameter</dt><dd>${num(b!.km * 2)} km</dd>${b!.day ? `<dt>Day</dt><dd>${esc(b!.day)}</dd>` : ''}${b!.year ? `<dt>Year</dt><dd>${esc(b!.year)}</dd>` : ''}${b!.period ? `<dt>Orbits ${esc(up!.name)} in</dt><dd>${num(Math.abs(b!.period), Math.abs(b!.period) < 10 ? 2 : 1)} days${b!.period < 0 ? ', backwards' : ''}</dd>` : ''}${b!.tilt ? `<dt>Tilt</dt><dd>${esc(b!.tilt)}</dd>` : ''}${id !== 'sun' && !pl ? `<dt>From the Sun</dt><dd id="dsun">${km(f.sun)}</dd>` : ''}`}</dl>
     ${HOSTS.has(id) ? `<h2>What people have sent</h2>${bodyRow(`sites:${id}`, sitesName(id), num(sent(id)))}` : ''}${kids.length ? `<h2>${kids.length > 1 ? 'Moons' : 'Moon'}</h2>${kids.map((k) => bodyRow(k.id, k.name, `${num(k.km * 2)} km wide`)).join('')}` : ''}<p class="quiet" style="margin:14px 0 26px">${c ? (CRAFT_MODEL[id] ? 'Model by NASA, drawn far larger than life. ' : 'Representative model: a typical deep-space probe, not this exact one. Drawn far larger than life. ') : ''}${b && MAP_NOTE[id] ? `About ${MAP_NOTE[id]}% of ${esc(b.name)} has never been photographed; that part is plain. ` : ''}${b && !b.tex && b.kind === 'moon' ? 'No good map exists, so the surface is plain. ' : ''}</p></div>`,
       'body' + id,
     );
   }
+  void app.visits.loadVoyages().catch(() => {});
   const t = state.time,
     now = (t - J2000) / 86400000,
     mk = (list: typeof d.craft, past: boolean) =>
@@ -756,7 +762,7 @@ function space(): void {
     on3 = d.craft.filter((k) => !isPast(k) && lastDay(k) >= now && k.t[0] <= now);
   swap(
     `<button class="back" type="button" data-do="near" data-f="earth">${icon('back')}Back to Earth</button><h1>Solar System <span id="when">${when()}</span></h1>
-  <div class="scroll"><h2>Near the Earth</h2>${bodyRow('passes', 'Asteroids passing close', nextPassing())}<h2>What people have sent</h2>${(['moon', 'mars', 'venus', 'mercury', 'jupiter', 'saturn', 'titan', 'ceres', 'sun'] as const).map((k) => bodyRow(`sites:${k}`, k === 'sun' ? 'Watching the Sun' : BODIES.find((x) => x.id === k)!.name, `${num(sent(k))} mission${sent(k) > 1 ? 's' : ''}`)).join('')}<h2>Worlds</h2>${BODIES.filter(
+  <div class="scroll"><h2>Near the Earth</h2>${bodyRow('passes', 'Asteroids passing close', nextPassing())}<h2>What people have sent</h2>${bodyRow('missions', 'All space missions', 'since 1957')}${(['moon', 'mars', 'venus', 'mercury', 'jupiter', 'saturn', 'titan', 'ceres', 'sun'] as const).map((k) => bodyRow(`sites:${k}`, k === 'sun' ? 'Watching the Sun' : BODIES.find((x) => x.id === k)!.name, `${num(sent(k))} mission${sent(k) > 1 ? 's' : ''}`)).join('')}<h2>Worlds</h2>${BODIES.filter(
     (x) => x.kind !== 'moon',
   )
     .map((x) => bodyRow(x.id, x.name, x.id === 'earth' ? 'you are here' : km(d.facts(x.id, t)?.earth ?? 0)))
@@ -798,13 +804,15 @@ const nextPassing = () => {
 };
 const passRow = (p: Pass) => bodyRow(`near:${p.id}`, title(p).name, `${dayShort(app.visits.when(p))}, ${near(p.km)}`);
 const sent = (id: string) =>
-    MISSIONS.filter((m) => m.at === id).length + app.space.craft.filter((c) => CRAFT_AT[c.id] === id).length,
+    MISSIONS.filter((m) => m.at === id).length + app.visits.voyages.filter((m) => m.at === id).length + app.space.craft.filter((c) => CRAFT_AT[c.id] === id).length,
   sitesName = (id: string) =>
     id === 'sun'
       ? 'Craft watching the Sun'
       : MISSIONS.some((m) => m.at === id && m.site)
         ? 'Missions and landing sites'
         : 'Missions';
+const shortBy = (by: string) =>
+  by.split(',')[0].replace('United States', 'US').replace('United Arab Emirates', 'UAE').replace('United Kingdom', 'UK').replace('Soviet Union', 'USSR');
 const GROUPS: [MissionKind, string][] = [
   ['orbit', 'Circling it now'],
   ['crew', 'People landed'],
@@ -821,11 +829,29 @@ const VERB: Record<MissionKind, string> = {
   over: 'Arrived',
   fly: 'Reached the Moon',
 };
+let history: typeof import('./history.ts') | undefined;
+/** The list of every mission is big, so it only comes when it is opened. */
+function missions(id: string): void {
+  const up = upFrom(id),
+    back = (t: string) => `<button class="back" type="button" data-do="${up ? 'body' : 'all'}" data-id="${up}" data-f="close">${icon('back')}${t}</button>`;
+  if (!history) {
+    swap(`${back('Back')}<h1>Space missions</h1><div class="load"><i style="width:60%"></i></div><p class="quiet">Loading</p>`, 'missionsload');
+    return void import('./history.ts').then((h) => {
+      if (!history) h.initMissions();
+      history = h;
+      draw();
+    });
+  }
+  const v = app.visits.voyageOf(id);
+  if (v) history.voyagePage(v, back(up === 'missions' ? 'Space missions' : `${BODIES.find((x) => x.id === v.at)!.name} missions`));
+  else history.missionsPage();
+}
 function visit(id: string): void {
   const v = app.visits,
     back = (to: string, t: string) =>
       `<button class="back" type="button" data-do="${to ? 'body' : 'all'}" data-id="${to}" data-f="close">${icon('back')}${t}</button>`,
     end = (t: string) => `<p class="quiet" style="margin:14px 0 26px">${t}</p></div>`;
+  if (id === 'missions' || id.startsWith('flew:')) return missions(id);
   if (id === 'passes') {
     const now = Date.now(),
       soon = v.list.filter((p) => !p.far && v.when(p) >= now),
@@ -850,7 +876,9 @@ function visit(id: string): void {
     );
   }
   if (id.startsWith('sites:')) {
+    void v.loadVoyages().catch(() => {});
     const at = id.slice(6),
+      others = v.voyages.filter((x) => x.at === at).reverse(),
       all = MISSIONS.filter((m) => m.at === at),
       n = BODIES.find((x) => x.id === at)!.name,
       ground = all.some((m) => m.site),
@@ -862,14 +890,24 @@ function visit(id: string): void {
       `${back(at, n)}<h1>${at === 'sun' ? 'Watching the Sun' : `${n} missions`}</h1><p class="sub">${at === 'sun' ? 'Several of them circle L1, a point 1.5 million km from the Earth towards the Sun where nothing ever gets in the way.' : `${ground ? 'Filled marks are landings, open ones are crashes. ' : ''}Tap one to see what it did.`}</p><div class="scroll">${now.length ? `<h2>${at === 'sun' ? 'At work now' : 'There now, or on the way'} <small>launched</small></h2>${now.map(craftRow).join('')}` : ''}${done.length ? `<h2>Mission over <small>launched</small></h2>${done.map(craftRow).join('')}` : ''}${GROUPS.map(
         ([k, t]) => {
           const l = all.filter((m) => m.k === k);
+          if (k === 'crash') l.sort((a, b) => (a.when < b.when ? 1 : -1));
           return l.length
-            ? `<h2>${t}</h2>${l.map((m) => bodyRow(m.id, m.n, `${m.by.split(',')[0].replace('United States', 'US').replace('United Arab Emirates', 'UAE').replace('United Kingdom', 'UK')}, ${m.when.slice(0, 4)}`)).join('')}`
+            ? `<h2>${t}</h2>${l.map((m) => bodyRow(m.id, m.n, `${shortBy(m.by)}, ${m.when.slice(0, 4)}`)).join('')}`
             : '';
         },
       ).join(
         '',
-      )}${end(at === 'sun' ? 'Paths are NASA/JPL’s.' : `${ground ? 'Places are the published ones. ' : ''}${at === 'venus' ? 'Venus’s ground is hidden, so the marks lie on the clouds above each place. ' : ''}Only craft whose path is published can be shown in orbit.${at === 'moon' ? ' Spent rocket stages are left out.' : ''}`)}`,
-      `${id}${own.length}`,
+      )}${(
+        [
+          ['Also sent', others.filter((x) => x.how !== 'lost')],
+          ['Never made it', others.filter((x) => x.how === 'lost')],
+        ] as const
+      )
+        .map(([t, l]) =>
+          l.length ? `<h2>${t} <small>launched</small></h2>${l.map((x) => bodyRow(x.id, x.n, `${shortBy(x.by)}, ${x.launch.slice(0, 4)}`)).join('')}` : '',
+        )
+        .join('')}${end(at === 'sun' ? 'Paths are NASA/JPL’s.' : `${ground ? 'Places are the published ones. ' : ''}${at === 'venus' ? 'Venus’s ground is hidden, so the marks lie on the clouds above each place. ' : ''}Only craft whose path or place is published can be drawn.${at === 'moon' ? ' Spent rocket stages are left out.' : ''}`)}`,
+      `${id}${own.length}${others.length}`,
     );
   }
   const m = missionOf(id)!,
@@ -891,7 +929,7 @@ function visit(id: string): void {
       .join('')
       .replace('class="btn"', 'class="btn main"');
   swap(
-    `${back(`sites:${m.at}`, up)}<h1 class="name">${esc(m.n)}</h1><p class="sub">${esc(m.by)}. ${esc(m.line)}</p><div class="now" id="dnow">${visitNow(id)}</div>${m.trip || acts ? `<div class="acts" style="margin-top:4px">${trip ? '' : acts}${m.trip && !down && !along ? `<button class="btn${acts && !trip ? '' : ' main'}" type="button" data-do="fly" data-f="fly">${icon('play')}${trip ? 'Start again' : m.k === 'fly' ? 'Watch the flight' : v.stage(m.id) === m.at ? 'Watch it arrive' : 'Watch it fly there'}</button>${trip && v.stage(m.id) !== m.at ? `<button class="btn" type="button" data-do="body" data-id="${m.id}" data-f="there">See it at the Moon</button>` : ''}` : ''}</div>` : ''}
+    `${back(upFrom(id), v.listed ? 'Space missions' : up)}<h1 class="name">${esc(m.n)}</h1><p class="sub">${esc(m.by)}. ${esc(m.line)}</p><div class="now" id="dnow">${visitNow(id)}</div>${m.trip || acts ? `<div class="acts" style="margin-top:4px">${trip ? '' : acts}${m.trip && !down && !along ? `<button class="btn${acts && !trip ? '' : ' main'}" type="button" data-do="fly" data-f="fly">${icon('play')}${trip ? 'Start again' : m.k === 'fly' ? 'Watch the flight' : v.stage(m.id) === m.at ? 'Watch it arrive' : 'Watch it fly there'}</button>${trip && v.stage(m.id) !== m.at ? `<button class="btn" type="button" data-do="body" data-id="${m.id}" data-f="there">See it at the Moon</button>` : ''}` : ''}</div>` : ''}
   <div class="scroll"><p class="note" style="margin-top:12px">${esc(m.t)}</p><dl>${m.launch ? `<dt>Launched</dt><dd>${dateText(m.launch)}</dd>` : ''}<dt>${VERB[m.k]}</dt><dd>${dateText(m.when)}</dd>${where ? `<dt>Place</dt><dd>${m.about ? 'about ' : ''}${where}</dd>` : ''}</dl>${end(note2(m))}`,
     `${id}${trip}${v.trips.size > 0}${v.orbiters.size > 0}${down}${along}${!!route}${watching()}${away()}`,
   );

@@ -16,6 +16,7 @@ import { run as deep } from './fetch-deep.mjs';
 import { run as close } from './fetch-close.mjs';
 import { run as drives } from './fetch-drives.mjs';
 import { run as launches } from './fetch-launches.mjs';
+import { run as history } from './fetch-history.mjs';
 import { run as planets } from './fetch-planets.mjs';
 
 const H = 3600e3,
@@ -50,6 +51,14 @@ export const GROUPS = [
     files: ['data/launches.json'],
     made: (d) => Date.parse(json(d, 'data/launches.json').generated),
     fetch: (d, now) => launches({ dir: at(d, 'data'), now }),
+  },
+  {
+    id: 'history',
+    name: 'Every launch since 1957, from Jonathan McDowell’s catalogue',
+    every: 44 * H,
+    files: ['data/history.json'],
+    made: (d) => Date.parse(json(d, 'data/history.json').generated),
+    fetch: (d, now) => history({ dir: at(d, 'data'), now }),
   },
   {
     id: 'deep',

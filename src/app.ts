@@ -872,6 +872,7 @@ function follow(): void {
     emit('selection');
   }
   const host = state.view === 'deep' && app.visits.host(state.body);
+  if (host && app.visits.wide(state.body) && c.out >= 0.5) return;
   if (host && worldOf(c.focus) === host && c.out < 0.5 && (host !== 'earth' || c.distR > Math.min(RETURN, holdR))) return;
   const deep = c.focus !== 'earth' || c.distR > (state.view !== 'earth' ? RETURN : LEAVE);
   show(deep ? 'deep' : 'earth', deep && c.out < 0.5 && !c.adrift ? c.focus : '');
@@ -1075,6 +1076,7 @@ export async function toDeep(id = ''): Promise<void> {
   const sp = app.space;
   if (id === 'earth') return toEarth();
   if (id.startsWith('pair')) return toPair();
+  app.visits.listed = id === 'missions' || (app.visits.listed && !sp.bodies.has(id) && !id.startsWith('sites:'));
   if (app.visits.host(id)) return toVisit(id);
   if (id && !sp.bodies.has(id) && !sp.ready) {
     void sp.load();
@@ -1110,6 +1112,7 @@ async function toVisit(id: string): Promise<void> {
     emit('selection');
   }
   if (id === 'passes' || id.startsWith('near:')) await v.load().catch(lost('The asteroids'));
+  if (id === 'missions' || id.startsWith('flew:')) await v.loadVoyages().catch(lost('The missions'));
   const m = missionOf(id);
   overPath = '';
   if (m?.trip) void v.loadTrips().catch(() => {});
@@ -1119,6 +1122,7 @@ async function toVisit(id: string): Promise<void> {
     void v.loadOrbiters().catch(() => {});
   }
   show('deep', id);
+  if (v.wide(id)) return c.overview();
   if (glide) c.foresee(bound());
   const f = v.face(tall());
   if (id === 'passes' || (id.startsWith('near:') && !f)) {
@@ -1142,7 +1146,7 @@ async function toVisit(id: string): Promise<void> {
     const o = v.over(m);
     if (o) return c.toSite(m.at, o.dir, o.km * U);
   }
-  c.toBody(m ? m.at : id.slice(6));
+  c.toBody(v.host(id));
 }
 /** Down to the lander that the page is about, or back up over it from there or from its path. */
 export function toLander(): void {
@@ -1234,8 +1238,19 @@ export async function watchTrip(): Promise<void> {
 }
 /** One step back from a page about any of these. */
 export function upFrom(id: string): string {
-  const m = missionOf(id);
-  return id.startsWith('near:') ? 'passes' : m ? `sites:${m.at}` : id.startsWith('sites:') ? id.slice(6) : '';
+  const v = app.visits,
+    at = missionOf(id)?.at ?? (v.wide(id) ? '' : v.voyageOf(id)?.at);
+  return id.startsWith('near:')
+    ? 'passes'
+    : v.listed && id !== 'missions'
+      ? 'missions'
+      : at
+        ? `sites:${at}`
+        : id.startsWith('sites:')
+          ? id.slice(6)
+          : id.startsWith('flew:')
+            ? 'missions'
+            : '';
 }
 export function wholeSystem(): void {
   leaveSky();
@@ -1497,6 +1512,7 @@ async function craftId(plain: string): Promise<string> {
   const c = id(plain);
   if (c) return c;
   if (plain.startsWith('near')) await app.visits.load().catch(() => {});
+  if (plain.startsWith('flew')) await app.visits.loadVoyages().catch(() => {});
   return app.visits.fromLink(plain);
 }
 export async function fetchOrbits(): Promise<void> {

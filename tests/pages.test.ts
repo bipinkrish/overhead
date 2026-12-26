@@ -34,7 +34,7 @@ test('every page has an address of its own, and words that fit a search result',
 test('every page opens a view that exists, written just as the address bar writes it', () => {
   const plain = (s: string) => s.replace(/[^a-z0-9]/gi, ''),
     space = new Set(
-      ['', 'passes', ...BODIES.map((b) => b.id), ...HOSTS]
+      ['', 'passes', 'missions', ...BODIES.map((b) => b.id), ...HOSTS]
         .concat(
           [...HOSTS].map((h) => `sites:${h}`),
           MISSIONS.map((m) => m.id),
